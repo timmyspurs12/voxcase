@@ -1,0 +1,184 @@
+/* ============================================================
+   VoxCase design tokens — single authoritative source
+   Mineral-green · chalk · sage · restrained brass
+   8-point spacing foundation
+   ============================================================ */
+
+:root {
+  /* --- Colour: mineral green family --- */
+  --green-950: #071e07;
+  --green-900: #0b1f17;
+  --green-850: #123628; /* primary deep green */
+  --green-800: #1c4a38;
+  --green-700: #2d531a;
+  --green-600: #477023; /* fern */
+  --green-500: #5a8a2e;
+
+  /* --- Colour: chalk & sage surfaces --- */
+  --chalk-50: #fbfaf5; /* card / paper */
+  --chalk-100: #f4f2ea; /* app background */
+  --chalk-200: #e2dfd3; /* borders */
+  --sage-100: #e1e8dc; /* tinted surface */
+  --sage-200: #cfdcc8;
+
+  /* --- Colour: brass (restrained accent) --- */
+  --brass-700: #875b22; /* brass for small text: ≥5:1 on chalk and sage */
+  --brass-500: #b4813f;
+  --brass-400: #d1a25f;
+  --brass-100: #f6ebd6;
+
+  /* --- Colour: ink & muted text --- */
+  --ink-900: #17251d;
+  --ink-700: #2d3a31;
+  --ink-500: #55625a; /* ≥4.5:1 on chalk, paper and sage surfaces */
+
+  /* --- Semantic --- */
+  --color-primary: var(--green-850);
+  --color-primary-hover: var(--green-800);
+  --color-primary-active: var(--green-900);
+  --color-accent: var(--brass-500);
+  --color-accent-soft: var(--brass-100);
+  --color-accent-text: var(--brass-700);
+  --color-surface: var(--chalk-50);
+  --color-surface-raised: #ffffff;
+  --color-surface-tint: var(--sage-100);
+  --color-background: var(--chalk-100);
+  --color-border: var(--chalk-200);
+  --color-border-strong: #c9c6b8;
+  --color-text: var(--ink-900);
+  --color-text-secondary: var(--ink-700);
+  --color-text-muted: var(--ink-500);
+  --color-on-primary: #f4f2ea;
+  --color-on-primary-muted: #b9c9bd;
+  --color-success: var(--green-600);
+  --color-warning-bg: #fbf1e4;
+  --color-warning-border: #d9b26f;
+  --color-warning-text: #7a5222;
+  --color-error-bg: #fbe9e6;
+  --color-error-text: #9a2f20;
+  --color-error-border: #e5b8b0;
+  --color-focus: var(--brass-500);
+
+  /* --- Typography --- */
+  --font-sans: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Interface type scale — six sizes. Use these and nothing else for UI text. */
+  --text-xs: 0.75rem; /* 12 — labels, meta, tags */
+  --text-sm: 0.8125rem; /* 13 — secondary text */
+  --text-base: 0.875rem; /* 14 — interface body, tables, buttons */
+  --text-md: 1rem; /* 16 — reading text, subtitles */
+  --text-lg: 1.25rem; /* 20 — section titles (serif) */
+  --text-xl: clamp(1.75rem, 1.45rem + 0.9vw, 2rem); /* 28–32 — page titles (serif) */
+
+  /* Special-purpose sizes (not interface text) */
+  --text-display: clamp(2.25rem, 1.35rem + 2.6vw, 3.375rem); /* Overview hero headline */
+  --text-metric: 2.5rem; /* ledger figures */
+  --text-metric-lead: 3.5rem; /* lead ledger figure */
+
+  --leading-tight: 1.15;
+  --leading-snug: 1.35;
+  --leading-normal: 1.55;
+
+  --weight-regular: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-serif: 500;
+
+  /* --- Spacing: 8-point foundation --- */
+  --space-0: 0;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 56px;
+  --space-11: 64px;
+  --space-12: 72px;
+
+  /* --- Radius --- */
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-full: 999px;
+
+  /* --- Shadows (restrained, flat-first) --- */
+  --shadow-sm: 0 1px 0 rgba(18, 54, 40, 0.04);
+  --shadow-md: 0 12px 32px -12px rgba(18, 54, 40, 0.22);
+  --shadow-lg: 0 24px 48px -24px rgba(18, 54, 40, 0.35);
+
+  /* --- Layout --- */
+  --sidebar-width: 248px;
+  --content-max-width: 1240px;
+  --content-padding-x: 40px;
+  --topbar-height: 57px;
+
+  /* --- Breakpoints (use in media queries) ---
+     sm 640px · md 860px (mobile navigation) · lg 1024px
+     Case lists switch to cards by container width (< 880px), not viewport. */
+
+  /* --- Motion --- */
+  --transition-fast: 120ms ease;
+  --transition-base: 160ms ease;
+}
+
+/* Dark scheme — respects system preference, overridable via [data-theme] */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-primary: #2f5a43;
+    --color-primary-hover: #3a6b50;
+    --color-primary-active: #0b1f17;
+    --color-background: #0e1612;
+    --color-surface: #141d18;
+    --color-surface-raised: #18231c;
+    --color-surface-tint: #1b2a22;
+    --color-border: #26332b;
+    --color-border-strong: #33463a;
+    --color-text: #e9eee6;
+    --color-text-secondary: #c3cfc2;
+    --color-text-muted: #98a79d;
+    --color-on-primary: #e9eee6;
+    --color-on-primary-muted: #9db39a;
+    --color-accent: var(--brass-400);
+    --color-accent-soft: #2b2417;
+    --color-warning-bg: #2b2417;
+    --color-warning-text: #e5bd80;
+    --color-error-bg: #3a1f1b;
+    --color-error-text: #f0a99f;
+    --color-error-border: #5a3530;
+    --color-focus: var(--brass-400);
+    --shadow-md: 0 12px 32px -12px rgba(0, 0, 0, 0.5);
+    --shadow-lg: 0 24px 48px -24px rgba(0, 0, 0, 0.6);
+  }
+}
+
+:root[data-theme="dark"] {
+  --color-primary: #2f5a43;
+  --color-primary-hover: #3a6b50;
+  --color-primary-active: #0b1f17;
+  --color-background: #0e1612;
+  --color-surface: #141d18;
+  --color-surface-raised: #18231c;
+  --color-surface-tint: #1b2a22;
+  --color-border: #26332b;
+  --color-border-strong: #33463a;
+  --color-text: #e9eee6;
+  --color-text-secondary: #c3cfc2;
+  --color-text-muted: #98a79d;
+  --color-on-primary: #e9eee6;
+  --color-on-primary-muted: #9db39a;
+  --color-accent: var(--brass-400);
+  --color-accent-soft: #2b2417;
+  --color-warning-bg: #2b2417;
+  --color-warning-text: #e5bd80;
+  --color-error-bg: #3a1f1b;
+  --color-error-text: #f0a99f;
+  --color-error-border: #5a3530;
+  --color-focus: var(--brass-400);
+}

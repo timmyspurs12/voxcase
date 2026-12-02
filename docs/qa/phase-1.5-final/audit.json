@@ -1,0 +1,1666 @@
+{
+  "pages": {
+    "overview-1440": {
+      "vw": 1440,
+      "docScrollWidth": 1440,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Review sources\" 106x19",
+        "a \"VC-2046\" 55x17",
+        "a \"VC-2041\" 55x17",
+        "a \"VC-2044\" 55x17",
+        "a \"VC-2043\" 55x17",
+        "a \"VC-2018\" 55x17",
+        "a \"VC-2040\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 145,
+        "JetBrains Mono": 19,
+        "Newsreader": 5
+      },
+      "fontSizes": {
+        "12px": 27,
+        "13px": 63,
+        "14px": 65,
+        "16px": 1,
+        "20px": 4,
+        "22px": 3,
+        "40px": 4,
+        "54px": 1,
+        "56px": 1
+      },
+      "h1": {
+        "text": "5 cases need a person today.",
+        "family": "Newsreader",
+        "size": "54px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 0,
+      "lowContrast": [],
+      "caseListMode": "table",
+      "caseRowsVisible": 6,
+      "caseRowsWithNextAction": 6,
+      "caseRowsWithActions": 6,
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "cases-1440": {
+      "vw": 1440,
+      "docScrollWidth": 1440,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18",
+        "a \"VC-2046\" 55x17",
+        "a \"VC-2044\" 55x17",
+        "a \"VC-2041\" 55x17",
+        "a \"VC-2043\" 55x17",
+        "a \"VC-2040\" 55x17",
+        "a \"VC-2037\" 55x17",
+        "a \"VC-2033\" 55x17",
+        "a \"VC-2029\" 55x17",
+        "a \"VC-2024\" 55x17",
+        "a \"VC-2018\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 111,
+        "JetBrains Mono": 11,
+        "Newsreader": 1
+      },
+      "fontSizes": {
+        "12px": 35,
+        "13px": 31,
+        "14px": 52,
+        "16px": 1,
+        "22px": 3,
+        "32px": 1
+      },
+      "h1": {
+        "text": "Cases",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "caseListMode": "table",
+      "caseRowsVisible": 10,
+      "caseRowsWithNextAction": 10,
+      "caseRowsWithActions": 10,
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "case-detail-1440": {
+      "vw": 1440,
+      "docScrollWidth": 1440,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18",
+        "a \"Cases\" 39x18",
+        "input \"\" 20x20",
+        "a \"All regulatory records\" 146x19"
+      ],
+      "fontFamilies": {
+        "Manrope": 88,
+        "JetBrains Mono": 13,
+        "Newsreader": 12
+      },
+      "fontSizes": {
+        "12px": 31,
+        "13px": 21,
+        "14px": 41,
+        "16px": 5,
+        "20px": 11,
+        "22px": 3,
+        "32px": 1
+      },
+      "h1": {
+        "text": "Disconnection",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "voice-1440": {
+      "vw": 1440,
+      "docScrollWidth": 1440,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 44,
+        "JetBrains Mono": 2,
+        "Newsreader": 5
+      },
+      "fontSizes": {
+        "12px": 10,
+        "13px": 11,
+        "14px": 17,
+        "16px": 5,
+        "20px": 3,
+        "22px": 3,
+        "32px": 2
+      },
+      "h1": {
+        "text": "Voice intake",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "regulatory-1440": {
+      "vw": 1440,
+      "docScrollWidth": 1440,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 80,
+        "JetBrains Mono": 1,
+        "Newsreader": 4
+      },
+      "fontSizes": {
+        "12px": 18,
+        "13px": 4,
+        "14px": 55,
+        "16px": 1,
+        "20px": 3,
+        "22px": 3,
+        "32px": 1
+      },
+      "h1": {
+        "text": "Regulatory intelligence",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "documents-1440": {
+      "vw": 1440,
+      "docScrollWidth": 1440,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18",
+        "a \"Cases\" 39x18",
+        "a \"VC-2043\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 33,
+        "JetBrains Mono": 3,
+        "Newsreader": 1
+      },
+      "fontSizes": {
+        "12px": 3,
+        "13px": 10,
+        "14px": 11,
+        "16px": 9,
+        "22px": 3,
+        "32px": 1
+      },
+      "h1": {
+        "text": "Complaint letter",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "consumer-1440": {
+      "vw": 1440,
+      "docScrollWidth": 1440,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 43,
+        "JetBrains Mono": 3,
+        "Newsreader": 2
+      },
+      "fontSizes": {
+        "12px": 3,
+        "13px": 7,
+        "14px": 23,
+        "16px": 10,
+        "22px": 3,
+        "32px": 2
+      },
+      "h1": {
+        "text": "Consumer view",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "settings-1440": {
+      "vw": 1440,
+      "docScrollWidth": 1440,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 19,
+        "JetBrains Mono": 1,
+        "Newsreader": 2
+      },
+      "fontSizes": {
+        "12px": 3,
+        "13px": 4,
+        "14px": 9,
+        "16px": 1,
+        "20px": 1,
+        "22px": 3,
+        "32px": 1
+      },
+      "h1": {
+        "text": "Settings",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "overview-1024": {
+      "vw": 1024,
+      "docScrollWidth": 1024,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Review sources\" 106x19",
+        "a \"VC-2046\" 55x17",
+        "a \"VC-2041\" 55x17",
+        "a \"VC-2044\" 55x17",
+        "a \"VC-2043\" 55x17",
+        "a \"VC-2018\" 55x17",
+        "a \"VC-2040\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 138,
+        "JetBrains Mono": 19,
+        "Newsreader": 5
+      },
+      "fontSizes": {
+        "12px": 20,
+        "13px": 63,
+        "14px": 59,
+        "16px": 7,
+        "20px": 4,
+        "22px": 3,
+        "40px": 4,
+        "48.224px": 1,
+        "56px": 1
+      },
+      "h1": {
+        "text": "5 cases need a person today.",
+        "family": "Newsreader",
+        "size": "48.224px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 0,
+      "lowContrast": [],
+      "caseListMode": "cards",
+      "caseRowsVisible": 6,
+      "caseRowsWithNextAction": 6,
+      "caseRowsWithActions": 6,
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "cases-1024": {
+      "vw": 1024,
+      "docScrollWidth": 1024,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18",
+        "a \"VC-2046\" 55x17",
+        "a \"VC-2044\" 55x17",
+        "a \"VC-2041\" 55x17",
+        "a \"VC-2043\" 55x17",
+        "a \"VC-2040\" 55x17",
+        "a \"VC-2037\" 55x17",
+        "a \"VC-2033\" 55x17",
+        "a \"VC-2029\" 55x17",
+        "a \"VC-2024\" 55x17",
+        "a \"VC-2018\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 104,
+        "JetBrains Mono": 11,
+        "Newsreader": 1
+      },
+      "fontSizes": {
+        "12px": 28,
+        "13px": 31,
+        "14px": 42,
+        "16px": 11,
+        "22px": 3,
+        "32px": 1
+      },
+      "h1": {
+        "text": "Cases",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "caseListMode": "cards",
+      "caseRowsVisible": 10,
+      "caseRowsWithNextAction": 10,
+      "caseRowsWithActions": 10,
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "case-detail-1024": {
+      "vw": 1024,
+      "docScrollWidth": 1024,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18",
+        "a \"Cases\" 39x18",
+        "input \"\" 20x20",
+        "a \"All regulatory records\" 146x19"
+      ],
+      "fontFamilies": {
+        "Manrope": 88,
+        "JetBrains Mono": 13,
+        "Newsreader": 12
+      },
+      "fontSizes": {
+        "12px": 31,
+        "13px": 21,
+        "14px": 41,
+        "16px": 5,
+        "20px": 11,
+        "22px": 3,
+        "32px": 1
+      },
+      "h1": {
+        "text": "Disconnection",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "voice-1024": {
+      "vw": 1024,
+      "docScrollWidth": 1024,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 44,
+        "JetBrains Mono": 2,
+        "Newsreader": 5
+      },
+      "fontSizes": {
+        "12px": 10,
+        "13px": 11,
+        "14px": 17,
+        "16px": 5,
+        "20px": 3,
+        "22px": 3,
+        "32px": 2
+      },
+      "h1": {
+        "text": "Voice intake",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "regulatory-1024": {
+      "vw": 1024,
+      "docScrollWidth": 1024,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "input \"Search all cases\" 245x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 80,
+        "JetBrains Mono": 1,
+        "Newsreader": 4
+      },
+      "fontSizes": {
+        "12px": 18,
+        "13px": 4,
+        "14px": 55,
+        "16px": 1,
+        "20px": 3,
+        "22px": 3,
+        "32px": 1
+      },
+      "h1": {
+        "text": "Regulatory intelligence",
+        "family": "Newsreader",
+        "size": "32px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": false,
+      "sidebarVisible": true,
+      "consoleErrors": []
+    },
+    "overview-768": {
+      "vw": 768,
+      "docScrollWidth": 768,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 605x22",
+        "a \"Review sources\" 106x19",
+        "a \"VC-2046\" 55x17",
+        "a \"VC-2041\" 55x17",
+        "a \"VC-2044\" 55x17",
+        "a \"VC-2043\" 55x17",
+        "a \"VC-2018\" 55x17",
+        "a \"VC-2040\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 129,
+        "JetBrains Mono": 19,
+        "Newsreader": 5
+      },
+      "fontSizes": {
+        "12px": 18,
+        "13px": 62,
+        "14px": 53,
+        "16px": 7,
+        "20px": 4,
+        "22px": 3,
+        "40px": 4,
+        "41.568px": 1,
+        "56px": 1
+      },
+      "h1": {
+        "text": "5 cases need a person today.",
+        "family": "Newsreader",
+        "size": "41.568px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 0,
+      "lowContrast": [],
+      "caseListMode": "cards",
+      "caseRowsVisible": 6,
+      "caseRowsWithNextAction": 6,
+      "caseRowsWithActions": 6,
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "cases-768": {
+      "vw": 768,
+      "docScrollWidth": 768,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 605x22",
+        "a \"Overview\" 57x18",
+        "a \"VC-2046\" 55x17",
+        "a \"VC-2044\" 55x17",
+        "a \"VC-2041\" 55x17",
+        "a \"VC-2043\" 55x17",
+        "a \"VC-2040\" 55x17",
+        "a \"VC-2037\" 55x17",
+        "a \"VC-2033\" 55x17",
+        "a \"VC-2029\" 55x17",
+        "a \"VC-2024\" 55x17",
+        "a \"VC-2018\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 95,
+        "JetBrains Mono": 11,
+        "Newsreader": 1
+      },
+      "fontSizes": {
+        "12px": 26,
+        "13px": 30,
+        "14px": 36,
+        "16px": 11,
+        "22px": 3,
+        "30.112px": 1
+      },
+      "h1": {
+        "text": "Cases",
+        "family": "Newsreader",
+        "size": "30.112px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "caseListMode": "cards",
+      "caseRowsVisible": 10,
+      "caseRowsWithNextAction": 10,
+      "caseRowsWithActions": 10,
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "case-detail-768": {
+      "vw": 768,
+      "docScrollWidth": 768,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 605x22",
+        "a \"Overview\" 57x18",
+        "a \"Cases\" 39x18",
+        "input \"\" 20x20",
+        "a \"All regulatory records\" 146x19"
+      ],
+      "fontFamilies": {
+        "Manrope": 79,
+        "JetBrains Mono": 13,
+        "Newsreader": 12
+      },
+      "fontSizes": {
+        "12px": 29,
+        "13px": 20,
+        "14px": 35,
+        "16px": 5,
+        "20px": 11,
+        "22px": 3,
+        "30.112px": 1
+      },
+      "h1": {
+        "text": "Disconnection",
+        "family": "Newsreader",
+        "size": "30.112px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "voice-768": {
+      "vw": 768,
+      "docScrollWidth": 768,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 605x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 35,
+        "JetBrains Mono": 2,
+        "Newsreader": 5
+      },
+      "fontSizes": {
+        "12px": 8,
+        "13px": 10,
+        "14px": 11,
+        "16px": 5,
+        "20px": 3,
+        "22px": 3,
+        "30.112px": 2
+      },
+      "h1": {
+        "text": "Voice intake",
+        "family": "Newsreader",
+        "size": "30.112px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "regulatory-768": {
+      "vw": 768,
+      "docScrollWidth": 768,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 605x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 71,
+        "JetBrains Mono": 1,
+        "Newsreader": 4
+      },
+      "fontSizes": {
+        "12px": 16,
+        "13px": 3,
+        "14px": 49,
+        "16px": 1,
+        "20px": 3,
+        "22px": 3,
+        "30.112px": 1
+      },
+      "h1": {
+        "text": "Regulatory intelligence",
+        "family": "Newsreader",
+        "size": "30.112px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "overview-390": {
+      "vw": 390,
+      "docScrollWidth": 390,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 256x22",
+        "a \"Review sources\" 106x19",
+        "a \"VC-2046\" 55x17",
+        "a \"VC-2041\" 55x17",
+        "a \"VC-2044\" 55x17",
+        "a \"VC-2043\" 55x17",
+        "a \"VC-2018\" 55x17",
+        "a \"VC-2040\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 129,
+        "JetBrains Mono": 18,
+        "Newsreader": 5
+      },
+      "fontSizes": {
+        "12px": 17,
+        "13px": 62,
+        "14px": 53,
+        "16px": 7,
+        "20px": 4,
+        "22px": 3,
+        "36px": 1,
+        "40px": 5
+      },
+      "h1": {
+        "text": "5 cases need a person today.",
+        "family": "Newsreader",
+        "size": "36px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 0,
+      "lowContrast": [],
+      "caseListMode": "cards",
+      "caseRowsVisible": 6,
+      "caseRowsWithNextAction": 6,
+      "caseRowsWithActions": 6,
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "cases-390": {
+      "vw": 390,
+      "docScrollWidth": 390,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 256x22",
+        "a \"Overview\" 57x18",
+        "a \"VC-2046\" 55x17",
+        "a \"VC-2044\" 55x17",
+        "a \"VC-2041\" 55x17",
+        "a \"VC-2043\" 55x17",
+        "a \"VC-2040\" 55x17",
+        "a \"VC-2037\" 55x17",
+        "a \"VC-2033\" 55x17",
+        "a \"VC-2029\" 55x17",
+        "a \"VC-2024\" 55x17",
+        "a \"VC-2018\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 95,
+        "Newsreader": 1,
+        "JetBrains Mono": 10
+      },
+      "fontSizes": {
+        "12px": 25,
+        "13px": 30,
+        "14px": 36,
+        "16px": 11,
+        "22px": 3,
+        "28px": 1
+      },
+      "h1": {
+        "text": "Cases",
+        "family": "Newsreader",
+        "size": "28px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "caseListMode": "cards",
+      "caseRowsVisible": 10,
+      "caseRowsWithNextAction": 10,
+      "caseRowsWithActions": 10,
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "case-detail-390": {
+      "vw": 390,
+      "docScrollWidth": 390,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 256x22",
+        "a \"Overview\" 57x18",
+        "a \"Cases\" 39x18",
+        "input \"\" 20x20",
+        "a \"All regulatory records\" 146x19"
+      ],
+      "fontFamilies": {
+        "Manrope": 79,
+        "JetBrains Mono": 12,
+        "Newsreader": 12
+      },
+      "fontSizes": {
+        "12px": 28,
+        "13px": 20,
+        "14px": 35,
+        "16px": 5,
+        "20px": 11,
+        "22px": 3,
+        "28px": 1
+      },
+      "h1": {
+        "text": "Disconnection",
+        "family": "Newsreader",
+        "size": "28px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "voice-390": {
+      "vw": 390,
+      "docScrollWidth": 390,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [
+        "span.: \"Connecting\"",
+        "span.: \"Listening\"",
+        "span.: \"Processing\"",
+        "span.: \"Speaking\""
+      ],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 256x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 35,
+        "Newsreader": 5,
+        "JetBrains Mono": 1
+      },
+      "fontSizes": {
+        "12px": 7,
+        "13px": 10,
+        "14px": 11,
+        "16px": 5,
+        "20px": 3,
+        "22px": 3,
+        "28px": 2
+      },
+      "h1": {
+        "text": "Voice intake",
+        "family": "Newsreader",
+        "size": "28px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "regulatory-390": {
+      "vw": 390,
+      "docScrollWidth": 390,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 256x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 65,
+        "Newsreader": 4
+      },
+      "fontSizes": {
+        "12px": 9,
+        "13px": 3,
+        "14px": 42,
+        "16px": 8,
+        "20px": 3,
+        "22px": 3,
+        "28px": 1
+      },
+      "h1": {
+        "text": "Regulatory intelligence",
+        "family": "Newsreader",
+        "size": "28px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "documents-390": {
+      "vw": 390,
+      "docScrollWidth": 390,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 256x22",
+        "a \"Overview\" 57x18",
+        "a \"Cases\" 39x18",
+        "a \"VC-2043\" 55x17"
+      ],
+      "fontFamilies": {
+        "Manrope": 24,
+        "JetBrains Mono": 2,
+        "Newsreader": 1
+      },
+      "fontSizes": {
+        "13px": 9,
+        "14px": 5,
+        "16px": 9,
+        "22px": 3,
+        "28px": 1
+      },
+      "h1": {
+        "text": "Complaint letter",
+        "family": "Newsreader",
+        "size": "28px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "consumer-390": {
+      "vw": 390,
+      "docScrollWidth": 390,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 256x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 34,
+        "Newsreader": 2,
+        "JetBrains Mono": 2
+      },
+      "fontSizes": {
+        "13px": 6,
+        "14px": 17,
+        "16px": 10,
+        "22px": 3,
+        "28px": 2
+      },
+      "h1": {
+        "text": "Consumer view",
+        "family": "Newsreader",
+        "size": "28px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    },
+    "settings-390": {
+      "vw": 390,
+      "docScrollWidth": 390,
+      "horizontalOverflow": false,
+      "beyondViewport": [],
+      "sidewaysScrollers": [],
+      "clippedText": [],
+      "smallTargets": [
+        "a \"VoxCase.\" 94x22",
+        "input \"Search all cases\" 256x22",
+        "a \"Overview\" 57x18"
+      ],
+      "fontFamilies": {
+        "Manrope": 10,
+        "Newsreader": 2
+      },
+      "fontSizes": {
+        "13px": 3,
+        "14px": 3,
+        "16px": 1,
+        "20px": 1,
+        "22px": 3,
+        "28px": 1
+      },
+      "h1": {
+        "text": "Settings",
+        "family": "Newsreader",
+        "size": "28px"
+      },
+      "h1Count": 1,
+      "breadcrumbCount": 1,
+      "lowContrast": [],
+      "mobileNavVisible": true,
+      "sidebarVisible": false,
+      "consoleErrors": []
+    }
+  },
+  "flows": {
+    "mobileNav": {
+      "barText": "Vox Case . Cases Menu",
+      "openAfterEnter": true,
+      "focusedInDrawer": "Cases8 open",
+      "drawerLinks": [
+        {
+          "text": "Overview",
+          "current": null,
+          "clipped": false,
+          "h": 48
+        },
+        {
+          "text": "Cases 8 open",
+          "current": "page",
+          "clipped": false,
+          "h": 48
+        },
+        {
+          "text": "Voice intake",
+          "current": null,
+          "clipped": false,
+          "h": 48
+        },
+        {
+          "text": "Regulatory intelligence",
+          "current": null,
+          "clipped": false,
+          "h": 48
+        },
+        {
+          "text": "Documents",
+          "current": null,
+          "clipped": false,
+          "h": 48
+        },
+        {
+          "text": "Settings",
+          "current": null,
+          "clipped": false,
+          "h": 48
+        },
+        {
+          "text": "Consumer view",
+          "current": null,
+          "clipped": false,
+          "h": 48
+        }
+      ],
+      "drawerWidth": 320,
+      "focusStillInDrawer": true,
+      "openAfterEscape": false,
+      "focusAfterEscape": "menu-button",
+      "urlAfterNav": "/regulatory",
+      "openAfterNav": false,
+      "barTextAfterNav": "Vox Case . Regulatory intelligence Menu",
+      "focusAfterNav": "MAIN",
+      "openAfterBackdrop": false,
+      "consoleErrors": []
+    },
+    "voice-1440": {
+      "states": [
+        {
+          "label": "idle",
+          "title": "Agent ready",
+          "step": "Idle",
+          "exception": null,
+          "timer": "00:00",
+          "transcriptShown": false,
+          "start": {
+            "disabled": false,
+            "bg": "rgb(244, 242, 234)",
+            "border": "solid",
+            "color": "rgb(18, 54, 40)"
+          },
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        },
+        {
+          "label": "connecting",
+          "title": "Connecting…",
+          "step": "Connecting",
+          "exception": null,
+          "timer": "00:00",
+          "transcriptShown": false,
+          "start": null,
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        },
+        {
+          "label": "listening",
+          "title": "Listening",
+          "step": "Listening",
+          "exception": null,
+          "timer": "00:00",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": false,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          },
+          "end": {
+            "disabled": false,
+            "bg": "rgb(181, 69, 47)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "label": "processing",
+          "title": "Checking details",
+          "step": "Processing",
+          "exception": null,
+          "timer": "00:00",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": false,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          },
+          "end": {
+            "disabled": false,
+            "bg": "rgb(181, 69, 47)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "label": "speaking",
+          "title": "Speaking",
+          "step": "Speaking",
+          "exception": null,
+          "timer": "00:01",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": false,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          },
+          "end": {
+            "disabled": false,
+            "bg": "rgb(181, 69, 47)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "label": "interrupted",
+          "title": "Caller interrupted",
+          "step": null,
+          "exception": "Current state: Interrupted",
+          "timer": "00:01",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": false,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          },
+          "end": {
+            "disabled": false,
+            "bg": "rgb(181, 69, 47)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "label": "reconnecting",
+          "title": "Reconnecting…",
+          "step": null,
+          "exception": "Current state: Reconnecting",
+          "timer": "00:02",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(181, 69, 47, 0.004)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        },
+        {
+          "label": "completed",
+          "title": "Call complete",
+          "step": null,
+          "exception": "Current state: Completed",
+          "timer": "00:02",
+          "transcriptShown": true,
+          "start": {
+            "disabled": false,
+            "bg": "rgb(244, 242, 234)",
+            "border": "solid",
+            "color": "rgb(18, 54, 40)"
+          },
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        },
+        {
+          "label": "failed",
+          "title": "Call failed",
+          "step": null,
+          "exception": "Current state: Failed",
+          "timer": "00:00",
+          "transcriptShown": false,
+          "start": {
+            "disabled": false,
+            "bg": "rgb(244, 242, 234)",
+            "border": "solid",
+            "color": "rgb(18, 54, 40)"
+          },
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        }
+      ],
+      "consoleErrors": []
+    },
+    "voice-390": {
+      "states": [
+        {
+          "label": "idle",
+          "title": "Agent ready",
+          "step": "Idle",
+          "exception": null,
+          "timer": "00:00",
+          "transcriptShown": false,
+          "start": {
+            "disabled": false,
+            "bg": "rgb(244, 242, 234)",
+            "border": "solid",
+            "color": "rgb(18, 54, 40)"
+          },
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        },
+        {
+          "label": "connecting",
+          "title": "Connecting…",
+          "step": "Connecting",
+          "exception": null,
+          "timer": "00:00",
+          "transcriptShown": false,
+          "start": null,
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        },
+        {
+          "label": "listening",
+          "title": "Listening",
+          "step": "Listening",
+          "exception": null,
+          "timer": "00:00",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": false,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          },
+          "end": {
+            "disabled": false,
+            "bg": "rgb(181, 69, 47)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "label": "processing",
+          "title": "Checking details",
+          "step": "Processing",
+          "exception": null,
+          "timer": "00:00",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": false,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          },
+          "end": {
+            "disabled": false,
+            "bg": "rgb(181, 69, 47)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "label": "speaking",
+          "title": "Speaking",
+          "step": "Speaking",
+          "exception": null,
+          "timer": "00:01",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": false,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          },
+          "end": {
+            "disabled": false,
+            "bg": "rgb(181, 69, 47)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "label": "interrupted",
+          "title": "Caller interrupted",
+          "step": null,
+          "exception": "Current state: Interrupted",
+          "timer": "00:01",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": false,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          },
+          "end": {
+            "disabled": false,
+            "bg": "rgb(181, 69, 47)",
+            "border": "solid",
+            "color": "rgb(255, 255, 255)"
+          }
+        },
+        {
+          "label": "reconnecting",
+          "title": "Reconnecting…",
+          "step": null,
+          "exception": "Current state: Reconnecting",
+          "timer": "00:02",
+          "transcriptShown": true,
+          "start": null,
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(181, 69, 47, 0.004)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        },
+        {
+          "label": "completed",
+          "title": "Call complete",
+          "step": null,
+          "exception": "Current state: Completed",
+          "timer": "00:02",
+          "transcriptShown": true,
+          "start": {
+            "disabled": false,
+            "bg": "rgb(244, 242, 234)",
+            "border": "solid",
+            "color": "rgb(18, 54, 40)"
+          },
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        },
+        {
+          "label": "failed",
+          "title": "Call failed",
+          "step": null,
+          "exception": "Current state: Failed",
+          "timer": "00:00",
+          "transcriptShown": false,
+          "start": {
+            "disabled": false,
+            "bg": "rgb(244, 242, 234)",
+            "border": "solid",
+            "color": "rgb(18, 54, 40)"
+          },
+          "mute": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          },
+          "end": {
+            "disabled": true,
+            "bg": "rgba(0, 0, 0, 0)",
+            "border": "dashed",
+            "color": "rgba(255, 255, 255, 0.45)"
+          }
+        }
+      ],
+      "consoleErrors": []
+    },
+    "statusUpdate": {
+      "before": "Active",
+      "after": "Ready for review",
+      "toast": "VC-2046 marked ready for review",
+      "historyFirst": "Case marked ready for review Today, 10:30",
+      "markReadyButtonStillShown": false,
+      "listRow": "VC-2046 Disputed bill K. D. · Lekki Lagos 2 Dec Opened 30 Nov Ready for review Review letter before sending ",
+      "consoleErrors": []
+    },
+    "caseDetails": {
+      "VC-2046": {
+        "h1": "Disputed bill",
+        "sections": [
+          "Section 1: Case overview",
+          "Section 2: Timeline and facts",
+          "Section 3: Evidence",
+          "Section 4: Regulatory route",
+          "Section 5: Next steps and history"
+        ],
+        "breadcrumb": "Overview Cases VC-2046",
+        "consoleErrors": []
+      },
+      "VC-2044": {
+        "h1": "Disconnection",
+        "sections": [
+          "Section 1: Case overview",
+          "Section 2: Timeline and facts",
+          "Section 3: Evidence",
+          "Section 4: Regulatory route",
+          "Section 5: Next steps and history"
+        ],
+        "breadcrumb": "Overview Cases VC-2044",
+        "consoleErrors": []
+      },
+      "VC-2043": {
+        "h1": "Metering",
+        "sections": [
+          "Section 1: Case overview",
+          "Section 2: Timeline and facts",
+          "Section 3: Evidence",
+          "Section 4: Regulatory route",
+          "Section 5: Next steps and history"
+        ],
+        "breadcrumb": "Overview Cases VC-2043",
+        "consoleErrors": []
+      },
+      "VC-2041": {
+        "h1": "Disputed bill",
+        "sections": [
+          "Section 1: Case overview",
+          "Section 2: Timeline and facts",
+          "Section 3: Evidence",
+          "Section 4: Regulatory route",
+          "Section 5: Next steps and history"
+        ],
+        "breadcrumb": "Overview Cases VC-2041",
+        "consoleErrors": []
+      },
+      "VC-2018": {
+        "h1": "Voltage",
+        "sections": [
+          "Section 1: Case overview",
+          "Section 2: Timeline and facts",
+          "Section 3: Evidence",
+          "Section 4: Regulatory route",
+          "Section 5: Next steps and history"
+        ],
+        "breadcrumb": "Overview Cases VC-2018",
+        "consoleErrors": []
+      },
+      "VC-9999": {
+        "h1": "Case not found",
+        "sections": [],
+        "breadcrumb": "Overview Cases VC-9999",
+        "consoleErrors": []
+      }
+    },
+    "mobileFilter": {
+      "result": "Showing 3 of 10 demo cases · Clear filters",
+      "rows": 3
+    },
+    "keyboardFocus": [
+      "a \"Skip to content\" outline=solid/3px",
+      "a \"VoxCase home\" outline=solid/3px",
+      "a \"Overview\" outline=solid/3px",
+      "a \"Cases8 open\" outline=solid/3px",
+      "a \"Voice intake\" outline=solid/3px",
+      "a \"Regulatory intelligence\" outline=solid/3px",
+      "a \"Documents\" outline=solid/3px",
+      "a \"Settings\" outline=solid/3px",
+      "a \"Consumer view\" outline=solid/3px",
+      "input \"Search all cases\" outline=none/3px",
+      "button \"Notifications\" outline=solid/3px",
+      "a \"Overview\" outline=solid/3px",
+      "input \"Filter this list by referenc\" outline=solid/3px",
+      "select \"All categoriesDisputed billD\" outline=solid/3px"
+    ]
+  }
+}
