@@ -1,0 +1,105 @@
+export type CaseStatus = "Active" | "Awaiting" | "Ready" | "Documented";
+export type Priority = "High" | "Normal" | "Low";
+
+/**
+ * Where a piece of information came from. This is the single vocabulary used
+ * by timelines, fact lists and the voice intake panel, so the same label is
+ * never rendered twice or worded differently on different screens.
+ *
+ * - reported:  the customer said it; nobody has checked it.
+ * - confirmed: the customer confirmed it when asked directly.
+ * - verified:  checked against an independent source.
+ * - unknown:   still outstanding; not yet known.
+ * - recorded:  an action VoxCase itself took (not a claim about the complaint).
+ */
+export type Provenance = "reported" | "confirmed" | "verified" | "unknown" | "recorded";
+
+export const PROVENANCE_LABELS: Record<Provenance, string> = {
+  reported: "Reported, not checked",
+  confirmed: "Confirmed by customer",
+  verified: "Independently verified",
+  unknown: "Not yet known",
+  recorded: "VoxCase record",
+};
+
+/** One event in a case's chronology. */
+export interface TimelineEvent {
+  /** ISO date (YYYY-MM-DD). `null` when the date itself is not yet known. */
+  date: string | null;
+  /** Optional human label when the date is approximate, e.g. "Early Oct". */
+  dateLabel?: string;
+  title: string;
+  /** Extra context. Must never repeat the provenance label. */
+  note?: string;
+  provenance: Provenance;
+}
+
+export type EvidenceStatus = "received" | "requested" | "missing";
+
+export interface EvidenceItem {
+  id: string;
+  label: string;
+  /**
+   * received:  in the case file.
+   * requested: asked for; waiting on the customer.
+   * missing:   needed but not yet requested.
+   */
+  status: EvidenceStatus;
+  /**
+   * True once VoxCase has asked the customer for this item. It stays true
+   * after the item is received, so un-marking a received item returns it to
+   * "requested" rather than erasing the request. Items whose status is
+   * "requested" are treated as requested even if this flag is absent. When
+   * no request is on record, un-marking returns the item to "missing".
+   */
+  requestedFromCustomer?: boolean;
+  hint?: string;
+}
+
+export interface ActivityEntry {
+  title: string;
+  caseId: string;
+  /** ISO timestamp with offset, e.g. 2026-12-02T09:40:00+01:00 */
+  at: string;
+  flagged?: boolean;
+}
+
+export interface CaseRecord {
+  id: string;
+  category: string;
+  customerInitials: string;
+  customerId: string;
+  location: string;
+  jurisdiction: string;
+  status: CaseStatus;
+  priority: Priority;
+  created: string; // ISO date
+  updated: string; // ISO date
+  nextAction: string;
+  /** Customer-reported information — the caller's own account, not checked. */
+  reportedSummary: string;
+  /** Customer-confirmed facts — the customer confirmed these details. */
+  confirmedFacts: string[];
+  /** Independently verified information — checked against an external source. */
+  verifiedFacts: string[];
+  timeline: TimelineEvent[];
+  evidence: EvidenceItem[];
+  recommendedActions: string[];
+  regulatoryRoute: string;
+  activity: ActivityEntry[];
+}
+
+export const STATUS_LABELS: Record<CaseStatus, string> = {
+  Active: "Active",
+  Awaiting: "Awaiting information",
+  Ready: "Ready for review",
+  Documented: "Documented",
+};
+
+export const STATUS_ORDER: CaseStatus[] = ["Active", "Awaiting", "Ready", "Documented"];
+
+export const EVIDENCE_STATUS_LABELS: Record<EvidenceStatus, string> = {
+  received: "Received",
+  requested: "Requested, waiting on customer",
+  missing: "Missing, not yet requested",
+};

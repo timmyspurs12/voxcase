@@ -1,0 +1,344 @@
+{
+  "consumerStatus": {
+    "VC-2018-1440": {
+      "title": "You have sent your complaint letter",
+      "steps": [
+        "✓ Told us",
+        "✓ We wrote it down",
+        "✓ Your documents",
+        "✓ Letter checked",
+        "✓ You send it"
+      ],
+      "askedFor": "Nothing at the moment.",
+      "mayAskFor": null,
+      "have": "Complaint letter (sent copy) Regulator reference number",
+      "nextStep": "You told us you sent the letter yourself, so our part is finished. Keep your copy of the letter and any reply you receive.",
+      "overflow": false,
+      "nextStepHasNoRepeatedSentence": true,
+      "consoleErrors": []
+    },
+    "VC-2018-390": {
+      "title": "You have sent your complaint letter",
+      "steps": [
+        "✓ Told us",
+        "✓ We wrote it down",
+        "✓ Your documents",
+        "✓ Letter checked",
+        "✓ You send it"
+      ],
+      "askedFor": "Nothing at the moment.",
+      "mayAskFor": null,
+      "have": "Complaint letter (sent copy) Regulator reference number",
+      "nextStep": "You told us you sent the letter yourself, so our part is finished. Keep your copy of the letter and any reply you receive.",
+      "overflow": false,
+      "nextStepHasNoRepeatedSentence": true,
+      "consoleErrors": []
+    },
+    "VC-2024-1440": {
+      "title": "You have sent your complaint letter",
+      "steps": [
+        "✓ Told us",
+        "✓ We wrote it down",
+        "✓ Your documents",
+        "✓ Letter checked",
+        "✓ You send it"
+      ],
+      "askedFor": "Nothing at the moment.",
+      "mayAskFor": null,
+      "have": "Complaint letter (sent copy) Regulator reference number",
+      "nextStep": "You told us you sent the letter yourself, so our part is finished. Keep your copy of the letter and any reply you receive.",
+      "overflow": false,
+      "nextStepHasNoRepeatedSentence": true,
+      "consoleErrors": []
+    },
+    "VC-2024-390": {
+      "title": "You have sent your complaint letter",
+      "steps": [
+        "✓ Told us",
+        "✓ We wrote it down",
+        "✓ Your documents",
+        "✓ Letter checked",
+        "✓ You send it"
+      ],
+      "askedFor": "Nothing at the moment.",
+      "mayAskFor": null,
+      "have": "Complaint letter (sent copy) Regulator reference number",
+      "nextStep": "You told us you sent the letter yourself, so our part is finished. Keep your copy of the letter and any reply you receive.",
+      "overflow": false,
+      "nextStepHasNoRepeatedSentence": true,
+      "consoleErrors": []
+    },
+    "VC-2041-1440": {
+      "title": "We are waiting for something from you",
+      "steps": [
+        "✓ Told us",
+        "✓ We wrote it down",
+        "· Your documents",
+        "· Letter checked",
+        "· You send it"
+      ],
+      "askedFor": "Meter reading photo Previous bills for comparison",
+      "mayAskFor": "Second complaint reference",
+      "have": "Bill for October First complaint acknowledgement",
+      "nextStep": "Please send us the items we asked for. We may contact you about other documents. When we have what we need, we will prepare your letter. You send it yourself.",
+      "overflow": false,
+      "nextStepHasNoRepeatedSentence": true,
+      "consoleErrors": []
+    },
+    "VC-2043-1440": {
+      "title": "Your letter is being checked",
+      "steps": [
+        "✓ Told us",
+        "✓ We wrote it down",
+        "· Your documents",
+        "· Letter checked",
+        "· You send it"
+      ],
+      "askedFor": "Photo of current meter reading",
+      "mayAskFor": null,
+      "have": "Old and new meter numbers Replacement work order",
+      "nextStep": "Please send us the item we asked for. A case officer is checking your letter. When it is ready, we will give it to you. You send it yourself.",
+      "overflow": false,
+      "nextStepHasNoRepeatedSentence": true,
+      "consoleErrors": []
+    }
+  },
+  "evidence": {
+    "sequence": [
+      {
+        "step": "initial: Last payment receipt",
+        "checked": false,
+        "status": "Requested, waiting on customer",
+        "note": "Last payment receipt Date and amount",
+        "summary": "1 received 1 requested 1 missing",
+        "lastUpdated": "2 Dec 2026"
+      },
+      {
+        "step": "after marking received",
+        "checked": true,
+        "status": "Received",
+        "note": "Last payment receipt Date and amount Requested earlier",
+        "summary": "2 received 0 requested 1 missing"
+      },
+      {
+        "step": "after un-marking",
+        "checked": false,
+        "status": "Requested, waiting on customer",
+        "note": "Last payment receipt Date and amount",
+        "summary": "1 received 1 requested 1 missing"
+      },
+      {
+        "step": "initial: Previous bills for comparison",
+        "checked": false,
+        "status": "Missing, not yet requested",
+        "note": "Previous bills for comparison"
+      },
+      {
+        "step": "missing item after mark + un-mark",
+        "checked": false,
+        "status": "Missing, not yet requested",
+        "note": "Previous bills for comparison"
+      }
+    ],
+    "historyTop3": [
+      "Evidence marked not received: Previous bills for comparison (missing, not yet requested) Today, 10:30",
+      "Evidence received: Previous bills for comparison Today, 10:30",
+      "Evidence marked not received: Last payment receipt (requested, waiting on customer) Today, 10:30"
+    ],
+    "lastUpdatedAfter": "2 Dec 2026",
+    "consoleErrors": []
+  },
+  "voice": {
+    "subtitle": "A simulated intake call. No real call is placed and no call audio is recorded. The facts gathered stay on this screen for this demo session only; they are not added to a case.",
+    "reconnectingDescription": "Simulated connection drop. The facts gathered so far stay on this screen.",
+    "completedDescription": "No call audio was recorded. The facts gathered stay on this screen for review.",
+    "completionNote": "Call complete. No audio was recorded; the facts below stay here for review.",
+    "toast": "Simulated call ended. No audio was recorded",
+    "containsSaved": false,
+    "containsNothingIsRecorded": false,
+    "containsTwilio": false,
+    "consoleErrors": []
+  },
+  "rivers": {
+    "regulatoryRow": "Rivers State regulator (demo) Transitioned (demo) Demo notice Date not recorded Outdated",
+    "caseDetail": "Rivers: State regulator (demo), transitioned (demo). Last checked: Date not recorded. All regulatory records"
+  },
+  "search": {
+    "accessibilityTree": [
+      "search: \"Global\"",
+      "searchbox: \"Search all cases\"",
+      "search: \"Filter cases\"",
+      "searchbox: \"Filter this list by reference, place or customer ID\""
+    ],
+    "localFilterIkeja": "Showing 1 of 10 demo cases · Clear filters",
+    "globalSearchUrl": "/cases?q=VC-2044",
+    "globalSearchResult": "Showing 1 of 10 demo cases · Clear filters",
+    "localFieldValueAfterGlobal": "VC-2044",
+    "consoleErrors": []
+  },
+  "keyboard32": {
+    "stops": [
+      {
+        "tag": "a",
+        "name": "Skip to content",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "VoxCase home",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "Overview",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "Cases8 open",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "Voice intake",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "Regulatory intelligence",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "Documents",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "Settings",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "Consumer view",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "input",
+        "name": "Search all cases",
+        "focusRing": "wrapper solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Notifications",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "Overview",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "input",
+        "name": "Filter this list by reference, place or ",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "select",
+        "name": "All categoriesDisputed billDisconnection",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "select",
+        "name": "All jurisdictionsLagosOyoFCTKadunaOgunEn",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "select",
+        "name": "Updated: newest firstUpdated: oldest fir",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "All10",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Active3",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Awaiting information3",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Ready for review2",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Documented2",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "VC-2046",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Actions for VC-2046",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "VC-2044",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Actions for VC-2044",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "VC-2041",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Actions for VC-2041",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "VC-2043",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Actions for VC-2043",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "VC-2040",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "button",
+        "name": "Actions for VC-2040",
+        "focusRing": "own solid 3px"
+      },
+      {
+        "tag": "a",
+        "name": "VC-2037",
+        "focusRing": "own solid 3px"
+      }
+    ],
+    "stopsWithoutVisibleRing": 0
+  }
+}
