@@ -47,7 +47,27 @@ export interface PhoneCaseState {
   statusChanges: StatusChanges | null;
   /** True while a case review token is held in memory. The token itself is never in state. */
   reviewTokenHeld: boolean;
+  /**
+   * A status change the server saved (POST 200) when no reload has succeeded
+   * since: the latest case state could not be loaded. Cleared by the next
+   * successful load and on disconnect. Holds no caller data.
+   */
+  savedNotReloaded: SavedNotReloaded | null;
 }
+
+/** A saved status change whose follow-up reload failed. */
+export interface SavedNotReloaded {
+  caseId: string;
+  revision: number;
+  recordedAt: string;
+}
+
+/**
+ * The outcome of a status change. On success, `reloaded` says whether the
+ * follow-up GET succeeded: false means the change WAS saved on the server but
+ * the latest case state could not be reloaded (never that the change failed).
+ */
+export type PhoneStatusChangeOutcome = (Extract<StatusChangeResult, { ok: true }> & { reloaded: boolean }) | Extract<StatusChangeResult, { ok: false }>;
 
 interface CaseStoreValue {
   /** Phone intake cases (if loaded) followed by the demonstration cases. */
@@ -74,7 +94,7 @@ interface CaseStoreValue {
    * Nothing changes locally: after the server answers, the cases are reloaded
    * from the server (except after a malformed-request error).
    */
-  changePhoneStatus: (caseId: string, body: StatusChangeBody) => Promise<StatusChangeResult>;
+  changePhoneStatus: (caseId: string, body: StatusChangeBody) => Promise<PhoneStatusChangeOutcome>;
   /** Versions, review positions and availability, for phone status wording. */
   phoneReview: PhoneReviewContext;
   /** Reference clock for relative labels: the real clock for phone cases, the demo clock otherwise. */
@@ -96,6 +116,7 @@ const IDLE: PhoneCaseState = {
   statementVersion: null,
   statusChanges: null,
   reviewTokenHeld: false,
+  savedNotReloaded: null,
 };
 
 interface CaseProviderProps {
@@ -123,10 +144,16 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
   const reviewTokenRef = useRef<string | null>(null);
   const requestRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  // The last saved status change not yet followed by a successful reload.
+  const savedRef = useRef<SavedNotReloaded | null>(null);
 
-  const load = useCallback(async () => {
+  /**
+   * Load phone cases. "superseded": a newer request, a disconnect or unmount
+   * took over, and that request reports its own outcome.
+   */
+  const load = useCallback(async (): Promise<"loaded" | "failed" | "superseded"> => {
     const token = tokenRef.current;
-    if (!token) return;
+    if (!token) return "failed";
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -137,9 +164,9 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
     try {
       result = await fetchPhoneCases(token, controller.signal);
     } catch {
-      return; // Aborted by a newer request, a disconnect or unmount.
+      return "superseded"; // Aborted by a newer request, a disconnect or unmount.
     }
-    if (request !== requestRef.current) return;
+    if (request !== requestRef.current) return "superseded";
 
     if (!result.ok) {
       // Stale phone cases are never kept: after a server restart the same
@@ -152,8 +179,10 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
         status: "error",
         connected: tokenRef.current !== null,
         error: result.error,
+        // A change already saved stays reported as saved.
+        savedNotReloaded: savedRef.current,
       });
-      return;
+      return "failed";
     }
 
     const seen = new Set<string>();
@@ -175,6 +204,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
       const entry = result.review[c.id];
       if (entry) review[c.id] = entry;
     }
+    savedRef.current = null;
     setPhoneCases(accepted);
     setPhone({
       status: "ready",
@@ -187,7 +217,9 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
       statementVersion: result.statementVersion,
       statusChanges: result.statusChanges,
       reviewTokenHeld: reviewTokenRef.current !== null,
+      savedNotReloaded: null,
     });
+    return "loaded";
   }, [now]);
 
   const connectPhoneCases = useCallback(
@@ -209,6 +241,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
     requestRef.current += 1;
     tokenRef.current = null;
     reviewTokenRef.current = null;
+    savedRef.current = null;
     setPhoneCases([]);
     setPhone(IDLE);
   }, []);
@@ -226,15 +259,22 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
   }, []);
 
   const changePhoneStatus = useCallback(
-    async (caseId: string, body: StatusChangeBody): Promise<StatusChangeResult> => {
+    async (caseId: string, body: StatusChangeBody): Promise<PhoneStatusChangeOutcome> => {
       const reviewToken = reviewTokenRef.current;
       if (reviewToken === null || tokenRef.current === null) return { ok: false, error: "unauthorized" };
       const result = await postStatusChange(reviewToken, caseId, body);
-      if (!result.ok && result.error === "unauthorized") {
+      if (result.ok) {
+        // Saved on the server. Whatever happens to the reload, this change
+        // is reported as saved, never as failed.
+        savedRef.current = { caseId: result.caseId, revision: result.revision, recordedAt: result.recordedAt };
+        const reload = await load();
+        return { ...result, reloaded: reload !== "failed" };
+      }
+      if (result.error === "unauthorized") {
         reviewTokenRef.current = null;
         setPhone((prev) => ({ ...prev, reviewTokenHeld: false }));
       }
-      if (result.ok || !NO_RELOAD_ERRORS.includes(result.error)) await load();
+      if (!NO_RELOAD_ERRORS.includes(result.error)) await load();
       return result;
     },
     [load],

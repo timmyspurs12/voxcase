@@ -14,6 +14,7 @@ import {
   phoneStatusActions,
   phoneStatusLabel,
   readyReviewState,
+  SAVED_NOT_RELOADED,
   STATUS_CHANGE_ERROR_MESSAGES,
   statusChangeBlocker,
   type PhoneStatusAction,
@@ -77,7 +78,8 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
     setReference("");
     if (result.ok) {
       setAction(null);
-      show(`Saved on the server: ${caseRecord.id} ${action.label.toLowerCase()}`);
+      // Saved either way: a failed reload never turns this into a failure.
+      show(result.reloaded ? `Saved on the server: ${caseRecord.id} ${action.label.toLowerCase()}` : SAVED_NOT_RELOADED);
       return;
     }
     setError(result.error);

@@ -55,7 +55,7 @@ function rawPost(
   contentLength: number,
   send: number,
   path = "/api/cases/VC-3001/status",
-): Promise<{ status: number; body: string }> {
+): Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }> {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: "127.0.0.1", port, method: "POST", path, headers: { ...headers, "content-length": String(contentLength) } });
     req.on("response", (res) => {
@@ -63,7 +63,7 @@ function rawPost(
       res.setEncoding("utf8");
       res.on("data", (chunk: string) => (body += chunk));
       res.on("end", () => {
-        resolve({ status: res.statusCode ?? 0, body });
+        resolve({ status: res.statusCode ?? 0, body, headers: res.headers });
         req.destroy();
       });
     });
@@ -73,6 +73,17 @@ function rawPost(
     });
     req.write(Buffer.alloc(send, 0x7b)); // "{{{{..." never valid JSON
   });
+}
+
+/** Required on every dashboard API response: never cached, never sniffed, no CORS. */
+function expectSecurityHeaders(headers: Record<string, unknown>, label: string): void {
+  expect(headers["cache-control"], label).toBe("no-store");
+  expect(headers["x-content-type-options"], label).toBe("nosniff");
+  expect(
+    Object.keys(headers).filter((name) => name.toLowerCase().startsWith("access-control-")),
+    label,
+  ).toEqual([]);
+  expect(headers["content-type"], label).toMatch(/^application\/json/);
 }
 
 let fetchSpy: ReturnType<typeof vi.spyOn>;
@@ -239,6 +250,108 @@ describe("status change route with both tokens", () => {
     expect([reference.statusCode, reference.json()]).toEqual([422, { error: "caller_reference_mismatch" }]);
     const ok = await post(t, { expectedRevision: 1, toStatus: "Active", reason: "caller_got_in_touch", callerReference: " vc 3001 " });
     expect(ok.json()).toMatchObject({ revision: 2, status: "Active" });
+  });
+
+  it("every response, including parser and body-limit errors from the real error handler, is no-store, nosniff and without CORS", async () => {
+    const origin = { origin: "https://elsewhere.example" };
+    const marker = "Hx7-header-marker";
+    const failuresLogged = () => t.logs.text().split("\n").filter((line) => line.includes('"msg":"Request failed"')).length;
+    const cases: Array<{ label: string; status: number; body: unknown; send: () => ReturnType<typeof post> }> = [
+      { label: "401 unauthenticated", status: 401, body: { error: "Unauthorized" }, send: () => post(t, AWAIT, { ...origin, authorization: "" }) },
+      { label: "401 dashboard token", status: 401, body: { error: "Unauthorized" }, send: () => post(t, `{"${marker}"`, { ...origin, authorization: `Bearer ${DASHBOARD}` }) },
+      { label: "415 content type", status: 415, body: { error: "Unsupported media type" }, send: () => post(t, marker, { ...origin, "content-type": "text/plain" }) },
+      { label: "400 query string", status: 400, body: { error: "Bad request" }, send: () => post(t, AWAIT, origin, `/api/cases/VC-3001/status?${marker}`) },
+      { label: "400 invalid shape", status: 400, body: { error: "Bad request" }, send: () => post(t, { ...AWAIT, note: marker }, origin) },
+      { label: "404 unknown case", status: 404, body: { error: "not_found" }, send: () => post(t, AWAIT, origin, "/api/cases/VC-9999/status") },
+      { label: "409 revision", status: 409, body: { error: "revision_conflict" }, send: () => post(t, { ...AWAIT, expectedRevision: 7 }, origin) },
+      {
+        label: "409 version",
+        status: 409,
+        body: { error: "statement_version_mismatch" },
+        send: () => post(t, { expectedRevision: 0, toStatus: "Ready", reason: "draft_reviewed", statementVersion: PHONE_STATEMENT_VERSION + 1 }, origin),
+      },
+      {
+        label: "422 transition",
+        status: 422,
+        body: { error: "transition_not_permitted" },
+        send: () => post(t, { expectedRevision: 0, toStatus: "Documented", reason: "caller_reported_sending", callerReference: "VC-3001" }, origin),
+      },
+    ];
+    for (const c of cases) {
+      const response = await c.send();
+      expect(response.statusCode, c.label).toBe(c.status);
+      expect(response.json(), c.label).toEqual(c.body);
+      expectSecurityHeaders(response.headers, c.label);
+    }
+
+    // Parser and body-limit errors never reach the route handler: they are
+    // answered by the server's error handler (which logs "Request failed").
+    const parserErrors: Array<{ label: string; status: number; send: () => ReturnType<typeof post> }> = [
+      { label: "413 oversized (inject)", status: 413, send: () => post(t, JSON.stringify({ ...AWAIT, pad: marker.repeat(200) }), origin) },
+      { label: "400 malformed JSON", status: 400, send: () => post(t, `{"${marker}":`, origin) },
+      { label: "400 empty JSON body", status: 400, send: () => post(t, "", origin) },
+    ];
+    for (const c of parserErrors) {
+      const before = failuresLogged();
+      const response = await c.send();
+      expect(response.statusCode, c.label).toBe(c.status);
+      expect(response.json(), c.label).toEqual({ error: "Bad request" });
+      expect(response.body, c.label).not.toMatch(/Unexpected|position|SyntaxError|JSON|FST_|limit|token/i);
+      expectSecurityHeaders(response.headers, c.label);
+      expect(failuresLogged(), c.label).toBe(before + 1);
+    }
+
+    // Over real TCP: 401 and 413 for a 2 MB body announced in Content-Length.
+    const twoMb = 2 * 1024 * 1024;
+    const unauth = await rawPost(t.port, { ...origin, authorization: `Bearer ${DASHBOARD}`, "content-type": "application/json" }, twoMb, 64 * 1024);
+    expect(unauth.status).toBe(401);
+    expectSecurityHeaders(unauth.headers, "401 over TCP");
+    const tooLarge = await rawPost(t.port, { ...origin, authorization: `Bearer ${REVIEW}`, "content-type": "application/json" }, twoMb, 64 * 1024);
+    expect(tooLarge.status).toBe(413);
+    expect(JSON.parse(tooLarge.body)).toEqual({ error: "Bad request" });
+    expectSecurityHeaders(tooLarge.headers, "413 over TCP");
+
+    // 422 for a caller reference that does not match, after a real change.
+    expect((await post(t, AWAIT, origin)).statusCode).toBe(200);
+    const reference = await post(t, { expectedRevision: 1, toStatus: "Active", reason: "caller_got_in_touch", callerReference: "VC-3002" }, origin);
+    expect([reference.statusCode, reference.json()]).toEqual([422, { error: "caller_reference_mismatch" }]);
+    expectSecurityHeaders(reference.headers, "422 reference");
+
+    // 500 from an unexpected storage failure.
+    vi.spyOn(t.repo, "recordStatusChange").mockRejectedValueOnce(new Error(`boom ${marker}`));
+    const failed = await post(t, { expectedRevision: 1, toStatus: "Ready", reason: "returned_for_review" }, origin);
+    expect([failed.statusCode, failed.json()]).toEqual([500, { error: "Internal server error" }]);
+    expectSecurityHeaders(failed.headers, "500");
+
+    const logs = t.logs.text();
+    for (const secret of [REVIEW, DASHBOARD, marker, "VC-3002"]) expect(logs, secret).not.toContain(secret);
+  });
+
+  it("GET review metadata: reviewedStatementVersion is non-null if and only if the case is Ready", async () => {
+    const steps = [
+      { expectedRevision: 0, toStatus: "Ready", reason: "draft_reviewed", statementVersion: PHONE_STATEMENT_VERSION },
+      { expectedRevision: 1, toStatus: "Documented", reason: "caller_reported_sending", callerReference: "VC-3001" },
+      { expectedRevision: 2, toStatus: "Active", reason: "reopened" },
+      { expectedRevision: 3, toStatus: "Awaiting", reason: "caller_input_needed" },
+      { expectedRevision: 4, toStatus: "Active", reason: "caller_got_in_touch", callerReference: "VC-3001" },
+      { expectedRevision: 5, toStatus: "Ready", reason: "draft_reviewed", statementVersion: PHONE_STATEMENT_VERSION },
+      { expectedRevision: 6, toStatus: "Awaiting", reason: "caller_input_needed" },
+    ];
+    const check = async (revision: number) => {
+      const listed = (await get(t, DASHBOARD)).json();
+      const status = listed.cases[0].status as string;
+      const entry = listed.review["VC-3001"];
+      expect(entry.revision).toBe(revision);
+      expect(entry.reviewedStatementVersion === null, `${status} ${JSON.stringify(entry)}`).toBe(status !== "Ready");
+      if (status === "Ready") expect(entry.reviewedStatementVersion).toBe(PHONE_STATEMENT_VERSION);
+      return status;
+    };
+    const seen = [await check(0)];
+    for (const [index, step] of steps.entries()) {
+      expect((await post(t, step)).statusCode, step.reason).toBe(200);
+      seen.push(await check(index + 1));
+    }
+    expect(seen).toEqual(["Active", "Ready", "Documented", "Active", "Awaiting", "Active", "Ready", "Awaiting"]);
   });
 
   it("GET refuses the review token: it does not grant read access", async () => {

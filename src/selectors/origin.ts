@@ -82,6 +82,14 @@ export const PHONE_ERROR_TITLES: Record<PhoneCaseError, string> = {
 };
 
 /**
+ * Where phone cases are kept, stated accurately: in the server's SQLite
+ * database, which survives an ordinary restart of the server process, with
+ * manual backups on the same disk and no off-machine copy.
+ */
+export const PHONE_STORAGE_NOTE =
+  "Stored in the VoxCase server's SQLite database, so they survive an ordinary restart of the server. Backups are manual and kept on the same disk; there is no off-machine copy or disaster recovery.";
+
+/**
  * What cannot be changed on a phone case. Status changes are recorded on the
  * server (Phone case status, Case Detail); nothing else is.
  */

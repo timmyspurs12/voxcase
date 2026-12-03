@@ -11,6 +11,7 @@ import { ProvenanceTag } from "../../components/data-display/ProvenanceTag";
 import { ActivityTimeline, CaseTimeline } from "../../components/timeline/Timeline";
 import { ConfirmationDialog } from "../../components/feedback/ConfirmationDialog";
 import { ErrorState, WarningState } from "../../components/feedback/ErrorState";
+import { SavedNotReloadedNotice } from "../../components/feedback/PhoneIntakeStatus";
 import { LoadingState } from "../../components/feedback/LoadingState";
 import { useCases } from "../../store/CaseStore";
 import { useToast } from "../../hooks/useToast";
@@ -42,6 +43,22 @@ export function CaseDetailPage() {
   const caseRecord = getCase(id);
 
   if (!caseRecord) {
+    // The server saved a change to this case but the reload failed: the case
+    // is not shown, but it is not "not found" and the change did not fail.
+    if (phone.savedNotReloaded?.caseId === id) {
+      return (
+        <>
+          <PageHeader
+            title="Case not shown"
+            subtitle={`The latest state of ${id} could not be loaded from the VoxCase server.`}
+            breadcrumb={[{ label: "Cases", to: "/cases" }, { label: id, mono: true }]}
+          />
+          <SavedNotReloadedNotice />
+          {phone.status === "loading" ? <LoadingState rows={2} /> : null}
+          {phone.status === "error" && phone.error ? <ErrorState title={PHONE_ERROR_TITLES[phone.error]}>Phone intake cases are not loaded.</ErrorState> : null}
+        </>
+      );
+    }
     if (phone.status === "loading") {
       return (
         <>

@@ -95,6 +95,14 @@ There is no setting to disable signature validation.
   `statement_version_mismatch` (409) or `caller_reference_mismatch` (422).
   Success is 200 `{ caseId, revision, status, recordedAt }` with the server's
   clock; any other failure rolls back and answers a generic 500.
+- **Headers on every answer.** Every response, including 401, 415, 413 and
+  body parser errors (which the server's error handler answers with a
+  generic `{"error":"Bad request"}`), carries `Cache-Control: no-store` and
+  `X-Content-Type-Options: nosniff`, and no CORS headers.
+- **Saved, then reloaded.** The dashboard shows a change as saved only after
+  the 200, then reloads the cases. If that reload fails, it says "Saved on
+  the server, but the cases could not be reloaded." It never reports a
+  saved change as failed.
 - **Caller reference.** For "caller got in touch" and "caller reports
   sending", the officer types the case reference the caller reads out. The
   server compares it with the case (ignoring case, spaces and dashes) and
@@ -191,7 +199,10 @@ servers, and no sample or seed cases are created.
    reload. When the server reports status changes as enabled, Settings also
    offers a **Case review token** field. That token is held separately in
    memory, sent only when recording a change, and forgotten on disconnect,
-   reload, request, or when the server refuses it. Without
+   reload, request, or when the server refuses it. The dashboard's status
+   line says where phone cases are kept: the server's SQLite database, which
+   survives an ordinary restart, with manual same-disk backups and no
+   off-machine copy. Without
    `CASE_REVIEW_TOKEN` on the server, nothing typed in the browser can enable
    status changes.
 

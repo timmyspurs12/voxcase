@@ -265,6 +265,56 @@ describe("review metadata", () => {
     expect(parsePhoneCasesResponse({ cases: [phoneCaseJson({ id: "VC-3001" })], ...meta(Object.create({ "VC-3001": { revision: 0, reviewedStatementVersion: null } })) })).toMatchObject({ rejected: 1 });
   });
 
+  it("enforces the exact review contract: reviewedStatementVersion is non-null if and only if the case is Ready", () => {
+    const run = (status: string, entry: unknown) =>
+      parsePhoneCasesResponse({ cases: [phoneCaseJson({ status })], ...meta({ "VC-3001": entry }) });
+    // Valid combinations: shown, with the entry kept exactly.
+    for (const [status, entry] of [
+      ["Ready", { revision: 1, reviewedStatementVersion: 1 }],
+      ["Ready", { revision: 4, reviewedStatementVersion: 2 }],
+      ["Active", { revision: 0, reviewedStatementVersion: null }],
+      ["Active", { revision: 2, reviewedStatementVersion: null }],
+      ["Awaiting", { revision: 1, reviewedStatementVersion: null }],
+      ["Documented", { revision: 2, reviewedStatementVersion: null }],
+    ] as const) {
+      expect(run(status, entry), `${status} ${JSON.stringify(entry)}`).toMatchObject({
+        cases: [expect.objectContaining({ id: "VC-3001", status })],
+        rejected: 0,
+        review: { "VC-3001": entry },
+      });
+    }
+    // Invalid combinations: not shown, counted as rejected, and no review entry kept.
+    for (const [status, entry] of [
+      ["Ready", { revision: 1, reviewedStatementVersion: null }],
+      ["Active", { revision: 2, reviewedStatementVersion: 1 }],
+      ["Active", { revision: 0, reviewedStatementVersion: 1 }],
+      ["Awaiting", { revision: 1, reviewedStatementVersion: 1 }],
+      ["Documented", { revision: 2, reviewedStatementVersion: 1 }],
+      // The existing revision and value checks still apply.
+      ["Ready", { revision: 0, reviewedStatementVersion: 1 }],
+      ["Ready", { revision: 1, reviewedStatementVersion: 0 }],
+      ["Ready", { revision: 1, reviewedStatementVersion: 1.5 }],
+      ["Ready", { revision: 1, reviewedStatementVersion: "1" }],
+      ["Ready", { revision: 1 }],
+      ["Documented", { revision: 0, reviewedStatementVersion: null }],
+    ] as const) {
+      expect(run(status, entry), `${status} ${JSON.stringify(entry)}`).toEqual({
+        cases: [],
+        rejected: 1,
+        review: {},
+        statementVersion: 1,
+        statusChanges: "enabled",
+      });
+    }
+    // One broken entry does not hide a valid case beside it.
+    const mixed = parsePhoneCasesResponse({
+      cases: [phoneCaseJson({ id: "VC-3001", status: "Awaiting" }), phoneCaseJson({ id: "VC-3002", status: "Ready" })],
+      ...meta({ "VC-3001": { revision: 1, reviewedStatementVersion: 1 }, "VC-3002": { revision: 1, reviewedStatementVersion: 1 } }),
+    });
+    expect(mixed).toMatchObject({ cases: [expect.objectContaining({ id: "VC-3002" })], rejected: 1, review: { "VC-3002": { revision: 1, reviewedStatementVersion: 1 } } });
+    expect(Object.keys(mixed!.review)).toEqual(["VC-3002"]);
+  });
+
   it("a phone case in any status still never carries verified facts, received evidence or a route", () => {
     for (const status of ["Active", "Awaiting", "Ready", "Documented"]) {
       expect(parsePhoneCase(phoneCaseJson({ status, verifiedFacts: ["Meter read"] })), status).toBeNull();

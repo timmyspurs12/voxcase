@@ -56,10 +56,17 @@ function fakeServer(
     post?: (id: string, body: Record<string, unknown>, server: { cases: Record<string, FakeCase> }) => Response | "accept" | Promise<Response>;
   } = {},
 ) {
-  const state = {
+  const state: {
+    cases: Record<string, FakeCase>;
+    statementVersion: number;
+    statusChanges: "enabled" | "not_configured" | "server_outdated";
+    /** When set, GET /api/cases fails this way instead of answering. */
+    getFailure: (() => Promise<Response>) | null;
+  } = {
     cases: options.cases ?? { "VC-3001": { status: "Active", revision: 0, reviewed: null } },
     statementVersion: options.statementVersion ?? 1,
     statusChanges: options.statusChanges ?? "enabled",
+    getFailure: null,
   };
   const calls: Call[] = [];
   const spy = mockFetch(async (input, init) => {
@@ -69,6 +76,7 @@ function fakeServer(
     const body = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
     calls.push({ method, url, authorization, body });
     if (method === "GET") {
+      if (state.getFailure) return state.getFailure();
       const ids = Object.keys(state.cases);
       return jsonResponse({
         cases: ids.map((id) => phoneCaseJson({ id, status: state.cases[id].status })),
@@ -350,6 +358,69 @@ describe("recording a status change", () => {
     expect(within(main()).getByText(/To record a change, enter the case review token in/)).toBeTruthy();
     await go(router, "/settings");
     expect(within(main()).getByLabelText("Case review token")).toBeTruthy();
+  });
+
+  it("a saved change (200) followed by a failed reload is reported as saved, never as failed", async () => {
+    const { user, router, calls, state } = await setup({
+      post: (_id, _body, server) => {
+        // The server saves the change; the follow-up GET then fails.
+        state.getFailure = () => Promise.reject(new TypeError("Failed to fetch"));
+        void server;
+        return "accept";
+      },
+    });
+    await go(router, "/cases/VC-3001");
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+
+    // Toast and the page both say it was saved, and that the reload failed.
+    await waitFor(() => expect(screen.getAllByText("Saved on the server, but the cases could not be reloaded.").length).toBe(2));
+    expect(posts(calls)).toHaveLength(1);
+    expect(gets(calls).at(-1)?.method).toBe("GET"); // the reload was attempted after the POST
+    expect(calls.at(-1)?.method).toBe("GET");
+    expect(state.cases["VC-3001"]).toMatchObject({ status: "Awaiting", revision: 1 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Case not shown");
+    expect(within(main()).getByText(/The status change for VC-3001 was recorded on the VoxCase server at 12:00\./)).toBeTruthy();
+    expect(within(main()).getByText(/there is no need to record the change again/)).toBeTruthy();
+    expect(within(main()).getByText("Could not reach the VoxCase server.")).toBeTruthy();
+    // Never reported as a failed or unsaved change, and not "Case not found".
+    expect(document.body.textContent).not.toMatch(/Not saved|not found|could not be saved|failed to save/i);
+
+    // The other pages say the same while the cases are not loaded.
+    await go(router, "/cases");
+    expect(within(main()).getByText("Saved on the server, but the cases could not be reloaded.")).toBeTruthy();
+    expect(within(main()).getByText("Could not reach the VoxCase server.")).toBeTruthy();
+
+    // A failed retry keeps the notice; a successful reload clears it.
+    await user.click(within(main()).getByRole("button", { name: "Reload cases" }));
+    await within(main()).findByText("Could not reach the VoxCase server.");
+    expect(within(main()).getByText("Saved on the server, but the cases could not be reloaded.")).toBeTruthy();
+    state.getFailure = null;
+    await user.click(within(main()).getByRole("button", { name: "Reload cases" }));
+    await within(main()).findByText(/1 phone intake case loaded/);
+    expect(within(main()).queryByText("Saved on the server, but the cases could not be reloaded.")).toBeNull();
+    // A later, unrelated failed refresh does not report the old change again.
+    state.getFailure = () => Promise.reject(new TypeError("Failed to fetch"));
+    await user.click(within(main()).getByRole("button", { name: "Refresh" }));
+    await within(main()).findByText("Could not reach the VoxCase server.");
+    // (The toast from the original save may still be fading; the page notice must not return.)
+    expect(within(main()).queryByText("Saved on the server, but the cases could not be reloaded.")).toBeNull();
+    state.getFailure = null;
+    await user.click(within(main()).getByRole("button", { name: "Try again" }));
+    await within(main()).findByText(/1 phone intake case loaded/);
+    await go(router, "/cases/VC-3001");
+    expect(within(main()).getAllByText("Waiting for caller").length).toBeGreaterThan(0);
+    expect(posts(calls)).toHaveLength(1); // nothing was recorded twice
+  });
+
+  it("a successful reload after a saved change shows the plain saved message, never the reload warning", async () => {
+    const { user, router } = await setup();
+    await go(router, "/cases/VC-3001");
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+    await screen.findByText(/Saved on the server: VC-3001/);
+    expect(screen.queryByText("Saved on the server, but the cases could not be reloaded.")).toBeNull();
   });
 
   it("a dashboard behind the server version disables every change and explains reloading", async () => {

@@ -108,6 +108,19 @@ describe("connecting with a dashboard token", () => {
     expect(document.body.textContent).not.toMatch(/\bundefined\b|\bnull\b|NaN/);
   });
 
+  it("states where phone cases are stored: SQLite on the server, surviving a restart, with manual same-disk backups and no off-machine copy", async () => {
+    const { router } = await renderConnected();
+    for (const path of ["/settings", "/cases", "/"]) {
+      await go(router, path);
+      const status = (await within(main()).findByText(/1 phone intake case loaded/, undefined, { timeout: 3000 })).closest("p")!;
+      const text = status.textContent ?? "";
+      expect(text, path).toContain("Stored in the VoxCase server's SQLite database, so they survive an ordinary restart of the server.");
+      expect(text, path).toContain("Backups are manual and kept on the same disk; there is no off-machine copy or disaster recovery.");
+      // The old, false wording is gone, and nothing implies replication or cloud backup.
+      expect(text, path).not.toMatch(/memory|lost when|replicat|cloud|off-site backup|automatic/i);
+    }
+  });
+
   it("search never matches the word \"undefined\" and finds the distribution company as reported", async () => {
     const { router, user } = await renderConnected();
     await go(router, "/cases");

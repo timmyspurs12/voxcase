@@ -221,8 +221,13 @@ function parseReview(value: unknown): PhoneCaseReview | null {
  *
  * An older server sends `{ cases }` only: its cases are shown read-only
  * ("unsupported"). A newer response must be complete: each case needs its
- * review entry, and a case without one is not shown. A Ready case must carry
- * the version its draft was reviewed against.
+ * review entry, and a case without one is not shown.
+ *
+ * Exact review contract, per case: `reviewedStatementVersion` is a positive
+ * integer if and only if the case is Ready (the version its draft was
+ * reviewed against), and null for Active, Awaiting and Documented. A case
+ * whose entry breaks this, or whose revision is 0 while it is not Active, is
+ * not shown and is counted as rejected.
  */
 export function parsePhoneCasesResponse(body: unknown): PhoneCasesData | null {
   if (!isObject(body) || !Array.isArray(body.cases)) return null;
@@ -250,7 +255,10 @@ export function parsePhoneCasesResponse(body: unknown): PhoneCasesData | null {
     if (hasMetadata) {
       const entry = Object.prototype.hasOwnProperty.call(rawReview, parsed.id) ? parseReview(rawReview[parsed.id]) : null;
       const consistent =
-        entry !== null && (parsed.status === "Ready" ? entry.reviewedStatementVersion !== null : true) && (entry.revision > 0 || parsed.status === "Active");
+        entry !== null &&
+        // Non-null reviewed version if and only if Ready.
+        (parsed.status === "Ready") === (entry.reviewedStatementVersion !== null) &&
+        (entry.revision > 0 || parsed.status === "Active");
       if (!entry || !consistent) {
         rejected += 1;
         continue;
