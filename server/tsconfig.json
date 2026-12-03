@@ -1,0 +1,28 @@
+{
+  // Type-checks server source and tests. The server imports the frontend's
+  // CaseRecord types from ../src/types/case.ts (one shared case model), so the
+  // root directory is the repository root.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    // Our code is fully checked against the TAC declarations. Library checking
+    // is skipped because twilio 5.13.1 (a TAC dependency) references the
+    // untyped 'jsonwebtoken' module.
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "rootDir": "..",
+    "noEmit": true
+  },
+  "include": ["src", "test", "vitest.config.ts"]
+}

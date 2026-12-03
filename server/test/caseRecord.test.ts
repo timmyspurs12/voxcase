@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import {
+  toPhoneCaseProjection,
+  CASE_RECORD_FIELDS_NOT_COLLECTED,
+  REGULATORY_ROUTE_NOT_DETERMINED,
+  lagosIso,
+} from "../src/intake/caseRecord.js";
+import type { StoredCase } from "../src/storage/types.js";
+
+const stored: StoredCase = {
+  id: "VC-3001",
+  callSid: "CA1",
+  confirmedVersion: 3,
+  confirmedAt: "2026-12-02T23:30:00.000Z",
+  fields: {
+    category: { value: "Disputed bill", provenance: "confirmed" },
+    state: { value: "Lagos", provenance: "confirmed" },
+    area: { value: "Lekki", provenance: "confirmed" },
+    discoAsReported: { value: "Eko", provenance: "confirmed" },
+    description: { value: "Bill doubled", provenance: "confirmed" },
+    relevantDates: { value: "since early November", provenance: "confirmed" },
+    previousComplaint: { value: "called the DisCo last week", provenance: "confirmed" },
+    evidence: { value: "November bill", provenance: "confirmed" },
+  },
+  confirmedLines: ["Type of problem: Disputed bill", "State: Lagos"],
+  verifiedFacts: [],
+};
+
+describe("CaseRecord projection", () => {
+  const projection = toPhoneCaseProjection(stored);
+
+  it("keeps verifiedFacts empty", () => {
+    expect(projection.verifiedFacts).toEqual([]);
+  });
+
+  it("does not invent customer initials, customer IDs or a priority", () => {
+    for (const key of CASE_RECORD_FIELDS_NOT_COLLECTED) expect(key in projection).toBe(false);
+    expect(CASE_RECORD_FIELDS_NOT_COLLECTED).toEqual(["customerInitials", "customerId", "priority"]);
+  });
+
+  it("does not invent a regulatory route or dates the caller did not give", () => {
+    expect(projection.regulatoryRoute).toBe(REGULATORY_ROUTE_NOT_DETERMINED);
+    const callerDates = projection.timeline.filter((e) => e.provenance === "confirmed");
+    expect(callerDates.map((e) => e.date)).toEqual([null, null]);
+    expect(callerDates[0]?.note).toBe("since early November");
+  });
+
+  it("maps confirmed details with the right provenance", () => {
+    expect(projection).toMatchObject({
+      id: "VC-3001",
+      category: "Disputed bill",
+      location: "Lekki",
+      jurisdiction: "Lagos",
+      reportedSummary: "Bill doubled",
+      confirmedFacts: ["Type of problem: Disputed bill", "State: Lagos"],
+      status: "Active",
+    });
+    // 23:30 UTC is already the next day in Lagos (UTC+1).
+    expect(projection.created).toBe("2026-12-03");
+    expect(projection.timeline[0]).toEqual({ date: "2026-12-03", title: "Phone intake confirmed by caller", provenance: "recorded" });
+    expect(projection.evidence).toEqual([
+      { id: "e1", label: "November bill", status: "missing", hint: "Mentioned on the call; not yet received" },
+    ]);
+    expect(projection.activity[0]?.at).toBe("2026-12-03T00:30:00+01:00");
+  });
+
+  it("formats Lagos timestamps with a +01:00 offset", () => {
+    expect(lagosIso("2026-12-02T09:40:00.000Z")).toBe("2026-12-02T10:40:00+01:00");
+  });
+});

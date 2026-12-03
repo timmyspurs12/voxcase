@@ -1,0 +1,72 @@
+/**
+ * Storage interfaces. M0 ships only an in-memory implementation; a durable one
+ * (node:sqlite is planned) can replace it without touching the intake logic.
+ *
+ * Nothing here stores transcripts, recordings or the caller's phone number.
+ */
+import type { FieldKey } from "../intake/fields.js";
+import type { IntakeState, TerminalState, FailureReason } from "../intake/machine.js";
+
+export interface ConfirmedField {
+  readonly value: string;
+  readonly provenance: "confirmed";
+}
+
+/** A complaint the caller explicitly confirmed on a call. */
+export interface StoredCase {
+  /** Server-assigned reference, e.g. "VC-3001". */
+  readonly id: string;
+  readonly callSid: string;
+  readonly confirmedVersion: number;
+  /** ISO 8601 timestamp (UTC) of the caller's confirmation. */
+  readonly confirmedAt: string;
+  readonly fields: Readonly<Partial<Record<FieldKey, ConfirmedField>>>;
+  /** The readback lines the caller confirmed, in order. */
+  readonly confirmedLines: readonly string[];
+  /** Always empty: nothing collected on a call is independently verified. */
+  readonly verifiedFacts: readonly [];
+}
+
+export interface NewConfirmedCase {
+  readonly callSid: string;
+  readonly confirmedVersion: number;
+  readonly confirmedAt: string;
+  readonly fields: Readonly<Partial<Record<FieldKey, ConfirmedField>>>;
+  readonly confirmedLines: readonly string[];
+}
+
+export interface CreateCaseResult {
+  readonly case: StoredCase;
+  /** False when a case already existed for this call; no duplicate is created. */
+  readonly created: boolean;
+}
+
+export interface CaseRepository {
+  /** Idempotent per callSid: a second call returns the existing case with created=false. */
+  createConfirmedCase(input: NewConfirmedCase): Promise<CreateCaseResult>;
+  getCase(id: string): Promise<StoredCase | undefined>;
+  getCaseByCallSid(callSid: string): Promise<StoredCase | undefined>;
+  listCases(): Promise<StoredCase[]>;
+}
+
+export interface CallOutcome {
+  readonly callSid: string;
+  readonly outcome: TerminalState;
+  /** State the call was in when it ended (useful for Abandoned calls). */
+  readonly lastActiveState: IntakeState;
+  readonly draftVersion: number;
+  readonly caseId: string | null;
+  readonly failureReason: FailureReason | null;
+  readonly endedAt: string;
+}
+
+export interface RecordOutcomeResult {
+  readonly outcome: CallOutcome;
+  /** False when an outcome was already recorded; the first terminal outcome wins. */
+  readonly created: boolean;
+}
+
+export interface CallOutcomeRepository {
+  recordOutcome(outcome: CallOutcome): Promise<RecordOutcomeResult>;
+  getOutcome(callSid: string): Promise<CallOutcome | undefined>;
+}
