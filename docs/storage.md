@@ -143,12 +143,14 @@ bookkeeping row is missing.
 ## Startup
 
 In order: configuration, path rules, create the data directory, open one
-exclusive connection with the settings above, identify the file, integrity
-check, migrations, schema and settings verification, repository, app, listen.
+exclusive connection with the settings above, identify the file, verify an
+existing database (below), migrations, verify again plus the connection
+settings, repository, app, listen.
 
 - An empty file is initialised. A file from another application, a file with
-  a newer schema version, a non-SQLite file or a damaged file (failing
-  `PRAGMA quick_check`) is refused and left unchanged.
+  a newer schema version, a non-SQLite file, a damaged file or a file whose
+  schema does not match is refused and left unchanged (byte-for-byte; the
+  checks only read, and run before WAL mode or the lock are set).
 - Before migrating an existing database, a verified backup is written to
   `server/data/backups/`.
 - Migrations are forward-only; each runs in one transaction that also sets
@@ -158,6 +160,45 @@ check, migrations, schema and settings verification, repository, app, listen.
   that contains no stored data or paths.
 - On `SIGINT`/`SIGTERM` the graceful shutdown (open calls first) finishes, then
   the database is checkpointed and closed once.
+
+### Database verification
+
+Every existing VoxCase database is checked before it is used, migrated or
+backed up, after migrating, and every backup copy is checked the same way
+(`verifyDatabase` in `server/src/storage/sqlite/schema.ts`). The application
+id and `user_version` are only the first step; on their own they do not prove
+the file still has the storage guarantees.
+
+1. **`PRAGMA integrity_check`** must return exactly `ok`. This covers page
+   structure, STRICT column types, `NOT NULL`, `CHECK` and `UNIQUE`
+   constraints, and that every index matches its table. `PRAGMA quick_check`
+   is not used: it skips `UNIQUE` constraints and does not compare index
+   content with table content (a test shows a damaged index that passes
+   `quick_check` and fails `integrity_check`).
+2. **Schema comparison.** The migrations up to the file's version are applied
+   to a private in-memory database, and the file must match it exactly:
+   every row of `sqlite_schema` (type, name, table and `CREATE` text, so every
+   column definition, `CHECK`, `UNIQUE`, `PRIMARY KEY`, `AUTOINCREMENT`,
+   foreign key and `STRICT` flag), plus `pragma_table_list`,
+   `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_xinfo` and
+   `pragma_foreign_key_list` for each table. Any extra table, view, index or
+   trigger is refused. (`sqlite_stat*` tables from `ANALYZE` are ignored.)
+3. **Explicit invariants**, checked through introspection independently of
+   the comparison: both tables `STRICT`; `cases.case_number` an `INTEGER
+   PRIMARY KEY AUTOINCREMENT` with `CHECK (case_number >= 3001)`;
+   `sqlite_sequence` present with a value of at least 3000 and at least the
+   highest case number (so numbers are never reused); unique indexes on
+   `cases(call_sid)` and `cases(case_number, call_sid)`; `call_outcomes.call_sid`
+   the primary key; exactly one foreign key, `(case_number, call_sid)` →
+   `cases`; the outcome, last-active-state, Confirmed/case-number,
+   Failed/failure-reason, Call SID, timestamp and field-length `CHECK`s.
+4. **`PRAGMA foreign_key_check`** must find nothing (`integrity_check` does
+   not check foreign keys).
+
+A failure reports only the kind of problem and the name of the schema part
+(for example `schema_mismatch`, `objects`), never a value or a path.
+`integrity_check` reads the whole file, so startup and backups take longer on
+a very large database.
 
 ## Permissions
 
@@ -179,8 +220,9 @@ npm run db:backup     # builds, then backs up; stop the server first
 - Refuses while the server is running (it cannot get the lock).
 - Uses SQLite's online backup API, writes `voxcase-<UTC timestamp>.db`
   (never overwriting an existing file), converts the copy to a single
-  self-contained file, then reopens it read-only and checks `quick_check`, the
-  application id and the schema version. If any step fails, the partial file
+  self-contained file, then reopens it read-only and checks the application
+  id, the schema version and everything under "Database verification".
+  The source database is verified the same way before it is copied. If any step fails, the partial file
   is removed and the command exits with code 1; it never reports a failed
   backup as a success.
 - Prints the backup's file name, never a full path.

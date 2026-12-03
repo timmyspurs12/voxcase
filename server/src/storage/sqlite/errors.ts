@@ -44,7 +44,11 @@ const MESSAGES: Record<StorageProblem, string> = {
 
 export class StorageStartupError extends Error {
   readonly problem: StorageProblem;
-  /** Primary SQLite result code or filesystem error code, when there is one. Never a path. */
+  /**
+   * Primary SQLite result code, filesystem error code, or the name of the
+   * failed check or schema element (e.g. "table:cases"), when there is one.
+   * Never a path or a stored value.
+   */
   readonly detail: string | null;
 
   constructor(problem: StorageProblem, detail: string | null = null) {

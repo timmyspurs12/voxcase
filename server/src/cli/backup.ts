@@ -6,7 +6,8 @@
  * refuses with a clear message instead of copying a live database.
  *
  * Steps: open the database (same path rules as the server), check it is a
- * VoxCase database and passes quick_check, copy it with SQLite's backup API to
+ * VoxCase database that passes integrity_check, foreign_key_check and the full
+ * schema contract, copy it with SQLite's backup API to
  * server/data/backups/voxcase-<UTC timestamp>.db, reopen the copy read-only
  * and check it again. Backups are never deleted automatically.
  *
@@ -18,7 +19,7 @@ import { pathToFileURL } from "node:url";
 import { DatabasePathError, resolveDatabaseLocation, type InstallLayout } from "../storage/dbPath.js";
 import { SqliteConnection } from "../storage/sqlite/database.js";
 import { StorageStartupError, toStartupError } from "../storage/sqlite/errors.js";
-import { checkIntegrity, identifyDatabase } from "../storage/sqlite/migrations.js";
+import { MIGRATIONS, identifyDatabase, verifyDatabase } from "../storage/sqlite/migrations.js";
 import { createVerifiedBackup, type BackupResult } from "../storage/sqlite/backup.js";
 
 export interface RunBackupOptions {
@@ -48,9 +49,10 @@ export async function runBackup(options: RunBackupOptions = {}): Promise<BackupR
     } catch (error) {
       throw toStartupError(error, "storage_unavailable");
     }
-    checkIntegrity(connection);
+    verifyDatabase(connection, MIGRATIONS, status.schemaVersion);
     return await createVerifiedBackup(connection, location.backupDirectory, {
       expectedSchemaVersion: status.schemaVersion,
+      migrations: MIGRATIONS,
       ...(options.now ? { now: options.now } : {}),
       ...(options.afterCopy ? { afterCopy: options.afterCopy } : {}),
     });

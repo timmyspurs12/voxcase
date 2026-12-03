@@ -57,7 +57,7 @@ describe("db:backup", () => {
 
     const file = path.join(install.backupDirectory, result.fileName);
     expect(fs.statSync(file).size).toBe(result.bytes);
-    expect(value(file, "PRAGMA quick_check")).toBe("ok");
+    expect(value(file, "PRAGMA integrity_check")).toBe("ok");
     expect(value(file, "PRAGMA application_id")).toBe(VOXCASE_APPLICATION_ID);
     expect(value(file, "PRAGMA user_version")).toBe(1);
     expect(value(file, "PRAGMA journal_mode")).toBe("delete");
