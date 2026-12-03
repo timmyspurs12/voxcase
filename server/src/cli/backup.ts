@@ -5,9 +5,11 @@
  * exclusively, so if it is running this command cannot open the file and
  * refuses with a clear message instead of copying a live database.
  *
- * Steps: open the database (same path rules as the server), check it is a
- * VoxCase database that passes integrity_check, foreign_key_check and the full
- * schema contract, copy it with SQLite's backup API to
+ * Steps: check the database read-only (same path rules and the same
+ * preflight as the server: a VoxCase database that passes integrity_check,
+ * foreign_key_check and the full schema contract; a refused file is never
+ * opened for writing and is left unchanged), open it exclusively and check it
+ * again under the lock, copy it with SQLite's backup API to
  * server/data/backups/voxcase-<UTC timestamp>.db, reopen the copy read-only
  * and check it again. Backups are never deleted automatically.
  *
@@ -21,6 +23,7 @@ import { SqliteConnection } from "../storage/sqlite/database.js";
 import { StorageStartupError, toStartupError } from "../storage/sqlite/errors.js";
 import { MIGRATIONS, identifyDatabase, verifyDatabase } from "../storage/sqlite/migrations.js";
 import { createVerifiedBackup, type BackupResult } from "../storage/sqlite/backup.js";
+import { preflightDatabase } from "../storage/sqlite/preflight.js";
 
 export interface RunBackupOptions {
   readonly env?: NodeJS.ProcessEnv;
@@ -34,13 +37,21 @@ export async function runBackup(options: RunBackupOptions = {}): Promise<BackupR
   const location = resolveDatabaseLocation(options.env ?? process.env, options.layout);
   if (!fs.existsSync(location.databasePath)) throw new StorageStartupError("no_database");
 
+  // Read-only; throws (file unchanged) if a server holds the file or the file must be refused.
+  const preflight = preflightDatabase(location.databasePath, MIGRATIONS);
+  if (preflight.status.kind === "fresh") {
+    preflight.release();
+    throw new StorageStartupError("no_database");
+  }
   let connection: SqliteConnection;
   try {
     connection = SqliteConnection.open(location.databasePath, { exclusive: true });
   } catch (error) {
+    preflight.release();
     throw toStartupError(error, "storage_unavailable");
   }
   try {
+    // Checked again under this connection's lock, which its first read takes.
     const status = identifyDatabase(connection);
     if (status.kind === "fresh") throw new StorageStartupError("no_database");
     try {
@@ -49,6 +60,7 @@ export async function runBackup(options: RunBackupOptions = {}): Promise<BackupR
     } catch (error) {
       throw toStartupError(error, "storage_unavailable");
     }
+    preflight.release();
     verifyDatabase(connection, MIGRATIONS, status.schemaVersion);
     return await createVerifiedBackup(connection, location.backupDirectory, {
       expectedSchemaVersion: status.schemaVersion,
@@ -57,6 +69,7 @@ export async function runBackup(options: RunBackupOptions = {}): Promise<BackupR
       ...(options.afterCopy ? { afterCopy: options.afterCopy } : {}),
     });
   } finally {
+    preflight.release();
     connection.close();
   }
 }

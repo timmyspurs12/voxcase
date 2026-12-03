@@ -9,7 +9,8 @@
  * - An applied migration is never edited. A schema change is a new migration.
  * - Before migrating an existing VoxCase database, a verified backup is made.
  * - An existing database is checked (integrity_check, foreign_key_check and
- *   the full schema contract in schema.ts) before anything is changed, and
+ *   the full schema contract in schema.ts) read-only before any writable
+ *   connection is opened (preflight.ts), again under the writable lock, and
  *   again after migrating.
  *
  * All SQL here is static. The value lists in the CHECK constraints are
@@ -183,8 +184,13 @@ export interface PrepareResult {
 
 /**
  * Bring an opened (writable, exclusive) connection to the latest schema:
- * identify, check integrity and schema (read-only, so a refused file is left
- * exactly as it was), switch to WAL, lock, back up, migrate, verify again.
+ * identify and verify again under this connection's lock, switch to WAL,
+ * lock, back up, migrate, verify again.
+ *
+ * Call this only for a file that passed preflightDatabase() (preflight.ts):
+ * closing a writable connection can checkpoint the WAL, so the checks that
+ * leave a refused file unchanged happen there, read-only. The repeat here
+ * makes sure a file that changed after preflight is never used unverified.
  * Throws StorageStartupError; never deletes, resets, repairs or recreates a file.
  */
 export async function prepareDatabase(connection: SqliteConnection, options: PrepareOptions): Promise<PrepareResult> {
@@ -194,6 +200,7 @@ export async function prepareDatabase(connection: SqliteConnection, options: Pre
     if (migration.version !== index + 1) throw new Error("Migrations must be numbered 1, 2, 3, ... in order.");
   });
 
+  // The first read takes the lock (locking_mode=EXCLUSIVE), so what is verified here is what gets used.
   const status = identifyDatabase(connection, latest);
   if (status.kind === "managed") verifyDatabase(connection, migrations, status.schemaVersion);
   try {
