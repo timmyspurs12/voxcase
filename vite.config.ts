@@ -1,5 +1,7 @@
+import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { backendFsDeny, backendRequestGuard } from './vite.security.ts'
 
 // The browser calls the VoxCase server's read-only API through relative /api
 // URLs; in development and preview, Vite forwards them to the server. The
@@ -12,14 +14,23 @@ const proxy = {
   '/api': { target: apiTarget, changeOrigin: false },
 }
 
+// Repository root (this file's directory). The development server must
+// never serve the backend in server/ or any database file; see
+// vite.security.ts. Databases and backups must also stay out of public/,
+// which Vite serves without consulting server.fs.deny.
+const projectRoot = fileURLToPath(new URL('.', import.meta.url))
+
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [backendRequestGuard(projectRoot), react()],
   server: {
     host: '0.0.0.0',
     port: 5173,
     allowedHosts: true,
     proxy,
+    fs: {
+      deny: backendFsDeny(projectRoot),
+    },
   },
   preview: {
     host: '0.0.0.0',
