@@ -193,6 +193,10 @@ describe("buildPhoneStatement", () => {
     expect(STATEMENT_DRAFT_NOTICE).toMatch(/has not been submitted, filed or sent to anyone/);
     expect(STATEMENT_DRAFT_NOTICE).toMatch(/customer must review this draft/);
     expect(text).toContain("The case details in this draft were confirmed by the caller and have not been independently verified.");
+    // The only date is the day the caller confirmed the case (projection
+    // `created`, from confirmedAt). It is never presented as the call date.
+    expect(text).toContain("— Draft prepared by VoxCase for case VC-3002, which the caller confirmed on 5 Dec 2026. Not submitted.");
+    expect(text).not.toMatch(/date of (the )?(phone )?(intake|call)|(intake|call) date|(phone )?(intake|call) on \d|call (started|start|began|begun)|called on \d|date (the )?call/i);
     // VoxCase is never said to have sent anything.
     expect(text).not.toMatch(/VoxCase (has )?(submitted|filed|sent|delivered|forwarded)/i);
     expect(text).toContain("I ask you to review this complaint and advise me on the next steps.");
@@ -210,8 +214,8 @@ describe("buildPhoneStatement", () => {
     for (const leaked of ["CA0123", "callSid", "INTERNAL", "Review phone intake", "Phone intake confirmed by caller", "Active", "missing", "Mentioned on the call"]) {
       expect(text).not.toContain(leaked);
     }
-    expect(text).toContain("Date of phone intake: 5 Dec 2026");
-    expect(text).toContain("Case reference: VC-3001\nDate of phone intake: 5 Dec 2026\nTo: [Recipient to be chosen and added by the customer]\nSubject: Complaint: Disputed bill\n");
+    expect(text).toContain("Date case confirmed: 5 Dec 2026");
+    expect(text).toContain("Case reference: VC-3001\nDate case confirmed: 5 Dec 2026\nTo: [Recipient to be chosen and added by the customer]\nSubject: Complaint: Disputed bill\n");
     expect(text).toContain("What happened".toUpperCase());
     expect(text).toContain("My November bill is twice the usual amount");
   });
@@ -240,6 +244,8 @@ describe("Documents page with phone intake cases", () => {
     expect(within(main()).getByText("Draft for VC-3001 · Phone intake · Not submitted")).toBeTruthy();
     expect(within(article).getByRole("note").textContent).toBe(`Draft. Not submitted. ${STATEMENT_DRAFT_NOTICE}`);
     expect(within(article).getByText(RECIPIENT_PLACEHOLDER)).toBeTruthy();
+    expect(within(article).getByText("Date case confirmed").nextElementSibling?.textContent).toBe("5 Dec 2026");
+    expect(article.textContent).not.toMatch(/date of (the )?(phone )?(intake|call)/i);
     expect(within(article).getByText(PREVIOUS)).toBeTruthy();
     expect(within(article).getByText(DATES)).toBeTruthy();
     expect(within(article).getByText(`(${DISCO_QUALIFIER})`)).toBeTruthy();

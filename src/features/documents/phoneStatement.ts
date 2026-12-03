@@ -119,7 +119,10 @@ export function buildPhoneStatement(caseRecord: CaseRecord): PhoneStatement {
   const evidence = caseRecord.evidence
     .map((e) => present(e.label))
     .filter((label): label is string => label !== undefined);
-  const intakeDate = formatDate(caseRecord.created);
+  // `created` is the Africa/Lagos calendar date on which the caller confirmed
+  // the case (server projection, from confirmedAt). It is not the date the
+  // call started, so it is never described as such.
+  const confirmedDate = formatDate(caseRecord.created);
 
   const details: StatementField[] = [{ label: "Type of problem", value: category }];
   if (area) details.push({ label: "Area", value: area });
@@ -162,7 +165,7 @@ export function buildPhoneStatement(caseRecord: CaseRecord): PhoneStatement {
     draftNotice: STATEMENT_DRAFT_NOTICE,
     header: [
       { label: "Case reference", value: caseRecord.id },
-      { label: "Date of phone intake", value: intakeDate },
+      { label: "Date case confirmed", value: confirmedDate },
       { label: "To", value: RECIPIENT_PLACEHOLDER, placeholder: true },
       { label: "Subject", value: category ? `Complaint: ${category}` : "Complaint" },
     ],
@@ -170,7 +173,7 @@ export function buildPhoneStatement(caseRecord: CaseRecord): PhoneStatement {
     sections,
     request: STATEMENT_REQUEST,
     privateSection: { heading: PRIVATE_SECTION_HEADING, intro: PRIVATE_SECTION_INTRO, fields: [...PRIVATE_FIELDS] },
-    closing: `Draft prepared by VoxCase for case ${caseRecord.id} from a phone intake on ${intakeDate}. Not submitted. The case details in this draft were confirmed by the caller and have not been independently verified.`,
+    closing: `Draft prepared by VoxCase for case ${caseRecord.id}, which the caller confirmed on ${confirmedDate}. Not submitted. The case details in this draft were confirmed by the caller and have not been independently verified.`,
   };
 }
 
