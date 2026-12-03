@@ -32,22 +32,35 @@ import {
 } from "./machine.js";
 import { buildReadback } from "./readback.js";
 
-/** Spoken by Twilio as the ConversationRelay welcome greeting, before the caller's first turn. */
+/**
+ * Spoken by Twilio as the ConversationRelay welcome greeting, before the caller's first turn.
+ *
+ * Wording constraints:
+ *  - VoxCase does not audio-record the call (the TwiML contains no recording verbs).
+ *  - Twilio does convert the caller's speech to text during the call; the greeting says
+ *    so and makes no claim about what Twilio keeps.
+ *  - Text is only passed to the conversation engine (an AI service once a real adapter
+ *    replaces the M0 fake) after consent: the consent answer itself is classified by the
+ *    server and never sent to the engine.
+ *  - Consent is requested before any complaint details are collected.
+ */
 export const WELCOME_GREETING =
-  "Hello, you have reached VoxCase, an automated assistant that records electricity complaints. " +
-  "Your speech will be transcribed so your complaint can be written down. " +
-  "VoxCase prepares complaints but does not submit them for you. " +
+  "Hello, you have reached VoxCase, an automated assistant that helps customers prepare electricity complaints. " +
+  "VoxCase does not make an audio recording of this call. " +
+  "During the call, Twilio, our telephone provider, converts your speech to text. " +
+  "If you agree to continue, that text will be processed by an AI service to help prepare your complaint. " +
+  "VoxCase does not submit complaints to your distribution company or to the regulator. " +
   "Please do not share your NIN, BVN, bank or card details, or your date of birth. " +
   "Do you agree to continue? Please say yes or no.";
 
 export const MESSAGES = {
   consentQuestion: "Do you agree to continue? Please say yes or no.",
-  consentDeclined: "Understood. Nothing has been recorded. Goodbye.",
+  consentDeclined: "Understood. No complaint case will be created. Goodbye.",
   consentGranted: "Thank you.",
   notHeard: "Sorry, I did not catch that.",
   unclear: "Sorry, I did not understand that.",
   sensitive:
-    "Please do not share ID numbers, bank or card details, or your date of birth. I have not recorded that.",
+    "That information will not be included in your complaint. Please do not share your NIN, BVN, bank or card details, or your date of birth.",
   outOfScope: "I can only help with electricity supply and billing complaints.",
   anythingElse:
     "Thank you. Is there anything else to add, such as the distribution company, dates, a previous complaint or evidence? Say that's all when you have finished.",

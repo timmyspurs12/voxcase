@@ -59,7 +59,16 @@ describe("incoming-call TwiML webhook signature", () => {
     expect(r.body).toContain('<ConversationRelay url="wss://voxcase.example.test/ws"');
     expect(r.body).toContain('welcomeGreetingInterruptible="none"');
     expect(r.body).toContain("Do you agree to continue?");
+    expect(r.body).toContain("VoxCase does not make an audio recording of this call.");
     expect(WELCOME_GREETING).toContain("does not submit");
+  });
+
+  it("the TwiML matches the greeting: no audio recording or media stream is requested", async () => {
+    const r = await signedPost(t.app, "/twiml", incomingCallParams(newCallSid()));
+    const verbs = [...r.body.matchAll(/<([A-Za-z]+)[\s/>]/g)].map((m) => m[1]);
+    expect(new Set(verbs)).toEqual(new Set(["Response", "Connect", "ConversationRelay"]));
+    expect(r.body).not.toMatch(/<(Record|Recording|Start|Stream|Siprec|Transcription)\b/);
+    expect(r.body).not.toMatch(/\brecord(ing)?[A-Za-z]*="/i);
   });
 
   it("missing signature: 403", async () => {
