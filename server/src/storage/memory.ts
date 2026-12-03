@@ -1,7 +1,10 @@
 /**
  * In-memory repositories. Data is lost when the process stops. For tests and
- * local development only; replace with a durable implementation before any
- * real complaint is taken.
+ * local unit testing only; the server uses SqliteRepository.
+ *
+ * Input is checked by the same validators as SqliteRepository (validation.ts),
+ * and both pass the same contract tests, so tests that use this class see the
+ * same behaviour as the server.
  */
 import type {
   CallOutcome,
@@ -12,6 +15,7 @@ import type {
   RecordOutcomeResult,
   StoredCase,
 } from "./types.js";
+import { assertOutcomeMatchesCase, caseReference, FIRST_CASE_NUMBER, validateCallOutcome, validateNewConfirmedCase } from "./validation.js";
 
 export interface InMemoryRepositoryOptions {
   /** First case number; references are "VC-<n>". Defaults to 3001 (demo data uses VC-20xx). */
@@ -25,35 +29,30 @@ export class InMemoryRepository implements CaseRepository, CallOutcomeRepository
   private nextNumber: number;
 
   constructor(options: InMemoryRepositoryOptions = {}) {
-    this.nextNumber = options.firstCaseNumber ?? 3001;
+    this.nextNumber = options.firstCaseNumber ?? FIRST_CASE_NUMBER;
   }
 
   async createConfirmedCase(input: NewConfirmedCase): Promise<CreateCaseResult> {
     // Check and insert synchronously (no await in between), so concurrent calls
-    // for the same callSid cannot both create a case.
-    const existingId = this.caseIdByCallSid.get(input.callSid);
-    if (existingId) {
-      const existing = this.casesById.get(existingId);
-      if (existing) return { case: structuredClone(existing), created: false };
-    }
-    for (const field of Object.values(input.fields)) {
-      if (field?.provenance !== "confirmed") {
-        throw new Error("Only confirmed details can be stored as a case.");
-      }
-    }
-    const id = `VC-${this.nextNumber}`;
+    // for the same callSid cannot both create a case. An existing case is
+    // returned before validation, exactly as SqliteRepository does.
+    const existing = this.findByCallSid((input as { callSid?: unknown } | null)?.callSid);
+    if (existing) return { case: structuredClone(existing), created: false };
+
+    const valid = validateNewConfirmedCase(input);
+    const id = caseReference(this.nextNumber);
     this.nextNumber += 1;
     const stored: StoredCase = {
       id,
-      callSid: input.callSid,
-      confirmedVersion: input.confirmedVersion,
-      confirmedAt: input.confirmedAt,
-      fields: structuredClone(input.fields),
-      confirmedLines: [...input.confirmedLines],
+      callSid: valid.callSid,
+      confirmedVersion: valid.confirmedVersion,
+      confirmedAt: valid.confirmedAt,
+      fields: structuredClone(valid.fields),
+      confirmedLines: [...valid.confirmedLines],
       verifiedFacts: [],
     };
     this.casesById.set(id, stored);
-    this.caseIdByCallSid.set(input.callSid, id);
+    this.caseIdByCallSid.set(valid.callSid, id);
     return { case: structuredClone(stored), created: true };
   }
 
@@ -63,8 +62,8 @@ export class InMemoryRepository implements CaseRepository, CallOutcomeRepository
   }
 
   async getCaseByCallSid(callSid: string): Promise<StoredCase | undefined> {
-    const id = this.caseIdByCallSid.get(callSid);
-    return id ? this.getCase(id) : undefined;
+    const found = this.findByCallSid(callSid);
+    return found ? structuredClone(found) : undefined;
   }
 
   async listCases(): Promise<StoredCase[]> {
@@ -72,14 +71,24 @@ export class InMemoryRepository implements CaseRepository, CallOutcomeRepository
   }
 
   async recordOutcome(outcome: CallOutcome): Promise<RecordOutcomeResult> {
-    const existing = this.outcomes.get(outcome.callSid);
+    const callSid = (outcome as { callSid?: unknown } | null)?.callSid;
+    const existing = typeof callSid === "string" ? this.outcomes.get(callSid) : undefined;
     if (existing) return { outcome: structuredClone(existing), created: false };
-    this.outcomes.set(outcome.callSid, structuredClone(outcome));
-    return { outcome: structuredClone(outcome), created: true };
+
+    const valid = validateCallOutcome(outcome);
+    assertOutcomeMatchesCase(valid, this.findByCallSid(valid.callSid));
+    this.outcomes.set(valid.callSid, structuredClone(valid));
+    return { outcome: structuredClone(valid), created: true };
   }
 
   async getOutcome(callSid: string): Promise<CallOutcome | undefined> {
     const found = this.outcomes.get(callSid);
     return found ? structuredClone(found) : undefined;
+  }
+
+  private findByCallSid(callSid: unknown): StoredCase | undefined {
+    if (typeof callSid !== "string") return undefined;
+    const id = this.caseIdByCallSid.get(callSid);
+    return id ? this.casesById.get(id) : undefined;
   }
 }

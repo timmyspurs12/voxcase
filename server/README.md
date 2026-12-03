@@ -6,7 +6,12 @@ Telephone-intake backend for VoxCase, built on
 
 > **Status: foundation only.** No real telephone call has been made with this
 > server. It runs with a deterministic `FakeConversationEngine` (no AI) and
-> in-memory storage (lost on restart). It must not be used for real callers.
+> stores confirmed cases in a local SQLite file (see
+> [docs/storage.md](../docs/storage.md)). It must not be used for real callers.
+
+**Requires Node.js 26.14.0 or a later 26.x release** (`.nvmrc` pins 26.14.0).
+Storage uses the SQLite built into Node (`node:sqlite`); older Node versions are
+not supported.
 
 ## What it does
 
@@ -45,12 +50,15 @@ There is no setting to disable signature validation.
 - Logs record only status codes, counts and case references; never the token,
   the `Authorization` header or case content.
 
-> **Data loss warning.** Cases are held in memory (`InMemoryRepository`) and
-> are **lost whenever the server stops or restarts**. Case numbers then start
-> again at `VC-3001`, so a reference already given to one caller can be
-> given to a different caller after a restart. The dashboard drops phone cases
-> whenever a load fails, but this storage is not acceptable for real callers;
-> durable storage must come first.
+### Storage
+
+Confirmed cases and call outcomes are kept in SQLite at `server/data/voxcase.db`
+(ignored by Git), or at the absolute path in `VOXCASE_DB_PATH`. They survive
+restarts, and case numbers (`VC-3001`, `VC-3002`, ...) are never reused. One
+server process per database file: the server holds it exclusively. The server
+refuses to start, and never falls back to memory, if the file is not a VoxCase
+database, is damaged, has a newer schema, or is in use. Schema, settings,
+backups, restore and limitations: [docs/storage.md](../docs/storage.md).
 
 ### Intake rules (enforced by the server, not by any AI)
 
@@ -76,7 +84,8 @@ plus `Declined`, `Abandoned` and `Failed`.
 - Logs never contain transcripts, readbacks, full phone numbers or secrets
   (see `src/logger.ts`). TAC 2.6.0 logs some raw WebSocket messages on error
   paths; those are redacted by key.
-- No transcript or recording is stored. Only confirmed field values are kept.
+- No transcript or recording is stored. Only confirmed field values and the
+  confirmed readback lines are kept, plus one outcome row per call.
 
 ## Commands
 
@@ -87,10 +96,12 @@ npm test            # vitest; no credentials or network needed
 npm run lint        # oxlint
 npm run build       # emits dist/server/src/index.js
 npm start           # reads server/.env if present (see .env.example)
+npm run db:backup   # verified backup to server/data/backups/ (server stopped)
 ```
 
 Tests sign requests locally with a fake auth token. WebSocket tests use a
-**local simulation** of the ConversationRelay protocol, not Twilio.
+**local simulation** of the ConversationRelay protocol, not Twilio. Storage
+tests create their databases in temporary folders outside the repository.
 
 ## Local development with the dashboard
 
@@ -120,4 +131,4 @@ error and keeps showing the demonstration cases.
 3. A voice-capable Twilio number (Twilio has no Nigerian voice numbers).
 4. An always-on public HTTPS/WSS host for this server.
 5. A real conversation engine adapter (paid AI API) replacing `FakeConversationEngine`.
-6. Durable storage replacing `InMemoryRepository` (case numbers that survive restarts).
+6. A persistent disk on that host for the SQLite file, and off-machine copies of its backups.

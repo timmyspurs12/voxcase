@@ -19,6 +19,7 @@ import type { ServerConfig } from "../src/config.js";
 import { createAppLogger } from "../src/logger.js";
 import { FakeConversationEngine } from "../src/engine/fake.js";
 import { InMemoryRepository } from "../src/storage/memory.js";
+import type { CallOutcomeRepository, CaseRepository } from "../src/storage/types.js";
 import type { ConversationEngine } from "../src/engine/types.js";
 
 export const FAKE = {
@@ -73,7 +74,7 @@ export function createLogCapture(): LogCapture {
 
 export interface TestApp {
   app: VoxcaseApp;
-  repo: InMemoryRepository;
+  repo: CaseRepository & CallOutcomeRepository;
   engine: ConversationEngine;
   logs: LogCapture;
   port: number;
@@ -87,11 +88,18 @@ export function newCallSid(): string {
 }
 
 export async function startTestApp(
-  options: { engine?: ConversationEngine; engineTimeoutMs?: number; now?: () => Date; dashboardToken?: string | null } = {},
+  options: {
+    engine?: ConversationEngine;
+    engineTimeoutMs?: number;
+    now?: () => Date;
+    dashboardToken?: string | null;
+    /** Defaults to a new InMemoryRepository. */
+    repo?: CaseRepository & CallOutcomeRepository;
+  } = {},
 ): Promise<TestApp> {
   const logs = createLogCapture();
   const logger = createAppLogger({ level: "trace", destination: logs });
-  const repo = new InMemoryRepository();
+  const repo = options.repo ?? new InMemoryRepository();
   const engine = options.engine ?? new FakeConversationEngine();
   const app = await createVoxcaseApp({
     config: { ...TEST_CONFIG, dashboardToken: options.dashboardToken ?? null },

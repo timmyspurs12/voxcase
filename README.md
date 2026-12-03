@@ -24,6 +24,10 @@ npm run build      # production build to dist/
 npm run preview    # preview the production build
 ```
 
+Use Node.js 26.14.0 (pinned in `.nvmrc`; CI uses the same version). The
+telephone-intake server lives in `server/` and requires Node.js `>=26.14.0 <27`
+for its built-in SQLite storage; see `server/README.md` and `docs/storage.md`.
+
 ## Architecture
 
 ```

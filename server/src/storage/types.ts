@@ -1,8 +1,14 @@
 /**
- * Storage interfaces. M0 ships only an in-memory implementation; a durable one
- * (node:sqlite is planned) can replace it without touching the intake logic.
+ * Storage interfaces, implemented by SqliteRepository (durable; used by the
+ * server) and InMemoryRepository (tests and local unit testing). Both run the
+ * same runtime validation (validation.ts) and the same contract tests.
  *
  * Nothing here stores transcripts, recordings or the caller's phone number.
+ *
+ * The intake controller creates a confirmed case and then records the call
+ * outcome as two separate operations. Each operation is atomic on its own,
+ * but the pair is not one transaction: if the process stops between them, a
+ * valid confirmed case can exist without its bookkeeping outcome.
  */
 import type { FieldKey } from "../intake/fields.js";
 import type { IntakeState, TerminalState, FailureReason } from "../intake/machine.js";
