@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../icons";
 import { IconButton } from "../buttons/IconButton";
+import { ThemeToggle } from "./ThemeToggle";
 
 /**
- * Utility bar: global case search and notifications. The breadcrumb lives in
+ * Utility bar: global case search, light/dark switch and notifications. The breadcrumb lives in
  * PageHeader, so the top bar no longer repeats the page location.
  */
 export function TopBar() {
@@ -53,6 +54,7 @@ export function TopBar() {
         <kbd aria-hidden="true">/</kbd>
       </form>
       <span className="topbar-spacer" />
+      <ThemeToggle />
       <div className="menu-wrap" ref={menuRef}>
         <IconButton
           icon="bell"

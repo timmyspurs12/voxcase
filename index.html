@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="VoxCase — Every complaint deserves a clear path to resolution. Voice-first consumer advocacy for Nigeria." />
     <title>VoxCase — Every complaint deserves a clear path to resolution</title>
+    <script>
+      // Apply a saved light/dark choice before the page renders, to avoid a
+      // flash of the wrong theme. Same key and values as src/theme/theme.ts;
+      // anything else is ignored and the system setting applies.
+      (function () {
+        try {
+          var theme = window.localStorage.getItem("voxcase-theme");
+          if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
