@@ -1897,7 +1897,7 @@ del {
 }
 
 .evidence-status-received {
-  color: var(--green-700);
+  color: var(--color-success-text);
 }
 
 .evidence-status-requested {

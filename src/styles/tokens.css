@@ -51,6 +51,7 @@
   --color-on-primary: #f4f2ea;
   --color-on-primary-muted: #b9c9bd;
   --color-success: var(--green-600);
+  --color-success-text: var(--green-700); /* success text, e.g. "Received" evidence: 7.9:1 on the background */
   --color-warning-bg: #fbf1e4;
   --color-warning-border: #d9b26f;
   --color-warning-text: #7a5222;
@@ -152,6 +153,7 @@
     --color-error-bg: #3a1f1b;
     --color-error-text: #f0a99f;
     --color-error-border: #5a3530;
+    --color-success-text: #8fbf7a; /* 8.7:1 on the dark background */
     --color-focus: var(--brass-400);
     --shadow-md: 0 12px 32px -12px rgba(0, 0, 0, 0.5);
     --shadow-lg: 0 24px 48px -24px rgba(0, 0, 0, 0.6);
@@ -180,5 +182,6 @@
   --color-error-bg: #3a1f1b;
   --color-error-text: #f0a99f;
   --color-error-border: #5a3530;
+  --color-success-text: #8fbf7a; /* 8.7:1 on the dark background */
   --color-focus: var(--brass-400);
 }
