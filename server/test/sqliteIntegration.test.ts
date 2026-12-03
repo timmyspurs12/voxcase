@@ -7,7 +7,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CASES_API_PATH } from "../src/api/cases.js";
 import { openStore } from "../src/storage/sqlite/store.js";
@@ -27,7 +27,17 @@ beforeEach(() => {
 afterEach(async () => {
   fetchSpy.mockRestore();
   for (const t of running.splice(0)) await t.close();
-  for (const child of children.splice(0)) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  // Wait for children to exit so Windows releases their file handles before cleanup.
+  await Promise.all(
+    children.splice(0).map((child) =>
+      child.exitCode !== null || child.signalCode !== null
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            child.once("exit", () => resolve());
+            child.kill("SIGKILL");
+          }),
+    ),
+  );
   removeTempDirs();
 });
 
@@ -111,7 +121,7 @@ const SERVER_ENV = {
 function startServer(dbPath: string): { child: ChildProcess; output: () => string; exit: Promise<number | null> } {
   const child = spawn(
     process.execPath,
-    ["--import", path.join(here, "fixtures", "register-ts.mjs"), path.join(here, "..", "src", "index.ts")],
+    ["--import", pathToFileURL(path.join(here, "fixtures", "register-ts.mjs")).href, path.join(here, "..", "src", "index.ts")],
     { env: { ...process.env, NODE_OPTIONS: "", DASHBOARD_TOKEN: "", ...SERVER_ENV, VOXCASE_DB_PATH: dbPath }, stdio: ["ignore", "pipe", "pipe"] },
   );
   children.push(child);

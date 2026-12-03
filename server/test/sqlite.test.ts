@@ -8,7 +8,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_FIELD_LENGTH, FIELD_KEYS } from "../src/intake/fields.js";
 import { SqliteConnection, BUSY_TIMEOUT_MS } from "../src/storage/sqlite/database.js";
@@ -37,15 +37,25 @@ import {
 } from "./sqliteHelpers.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const LOADER = path.join(here, "fixtures", "register-ts.mjs");
+// --import takes a URL; a bare Windows path ("D:\\...") would be read as a URL scheme.
+const LOADER = pathToFileURL(path.join(here, "fixtures", "register-ts.mjs")).href;
 const CHILD = path.join(here, "fixtures", "sqliteChild.ts");
 const POSIX = process.platform !== "win32";
 
 const children: ChildProcess[] = [];
-afterEach(() => {
-  for (const child of children.splice(0)) if (child.exitCode === null) child.kill("SIGKILL");
+afterEach(async () => {
+  // Wait for children to exit so Windows releases their file handles before cleanup.
+  await Promise.all(children.splice(0).map(stopChild));
   removeTempDirs();
 });
+
+function stopChild(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  return new Promise((resolve) => {
+    child.once("exit", () => resolve());
+    child.kill("SIGKILL");
+  });
+}
 
 function value(connection: SqliteConnection, sql: string): unknown {
   const row = connection.prepare(sql).get();

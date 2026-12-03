@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { describeFailure, runBackup } from "../src/cli/backup.js";
 import { resolveDatabaseLocation } from "../src/storage/dbPath.js";
@@ -151,7 +151,7 @@ describe("db:backup", () => {
   it("the command reports failures on stderr with exit code 1 and no path", () => {
     const missing = path.join(makeTempDir(), "nothing-here", "missing.db");
     const run = (dbPath: string) =>
-      spawnSync(process.execPath, ["--import", path.join(here, "fixtures", "register-ts.mjs"), path.join(here, "..", "src", "cli", "backup.ts")], {
+      spawnSync(process.execPath, ["--import", pathToFileURL(path.join(here, "fixtures", "register-ts.mjs")).href, path.join(here, "..", "src", "cli", "backup.ts")], {
         env: { ...process.env, NODE_OPTIONS: "", VOXCASE_DB_PATH: dbPath },
         encoding: "utf8",
         timeout: 15_000,
