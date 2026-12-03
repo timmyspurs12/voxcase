@@ -5,6 +5,37 @@ import { Button } from "../../components/buttons/Button";
 import { PhoneIntakeStatus } from "../../components/feedback/PhoneIntakeStatus";
 import { useCases } from "../../store/CaseStore";
 import { originCounts } from "../../selectors/origin";
+import { setThemePreference, THEME_LABELS, useTheme, type ThemePreference } from "../../theme/theme";
+
+const THEME_OPTIONS: ThemePreference[] = ["system", "light", "dark"];
+
+/** Light, dark or follow the system. Saved on this device only (localStorage). */
+function AppearanceSettings() {
+  const { preference, systemPrefersDark } = useTheme();
+  return (
+    <section className="table-panel settings-panel" aria-labelledby="appearance-heading">
+      <h2 id="appearance-heading" className="section-title">
+        Appearance
+      </h2>
+      <div className="segmented" role="group" aria-labelledby="appearance-heading" aria-describedby="appearance-note">
+        {THEME_OPTIONS.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={preference === option}
+            onClick={() => setThemePreference(option)}
+          >
+            {THEME_LABELS[option]}
+          </button>
+        ))}
+      </div>
+      <p id="appearance-note" className="muted small">
+        System follows your device&apos;s light or dark setting (currently {systemPrefersDark ? "dark" : "light"}). A
+        light or dark choice is saved in this browser only.
+      </p>
+    </section>
+  );
+}
 
 /**
  * Connection to the VoxCase server's read-only phone intake API.
@@ -74,6 +105,7 @@ export function SettingsPage() {
         breadcrumb={[{ label: "Settings" }]}
       />
       <PhoneIntakeConnection />
+      <AppearanceSettings />
       <div className="table-panel">
         <EmptyState
           title="Nothing else to configure yet"

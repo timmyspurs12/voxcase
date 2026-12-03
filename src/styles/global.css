@@ -2636,6 +2636,10 @@ del {
   margin-bottom: var(--space-6);
 }
 
+.settings-panel .segmented {
+  justify-self: start;
+}
+
 .settings-panel .phone-intake-status,
 .settings-panel .error-state,
 .settings-panel .warning-state {
