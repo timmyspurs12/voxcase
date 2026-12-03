@@ -72,7 +72,7 @@ export const MESSAGES = {
   cancelled: "Okay. I have not saved anything. Goodbye.",
   failed:
     "Sorry, there is a technical problem and I cannot continue. Your complaint has not been saved. Please call again later. Goodbye.",
-  ended: "This call has finished and nothing more will be recorded. Goodbye.",
+  ended: "This call has ended. No complaint case was created. Goodbye.",
 } as const;
 
 export function spokenReference(caseId: string): string {

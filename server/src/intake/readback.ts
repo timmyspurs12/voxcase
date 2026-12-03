@@ -23,6 +23,6 @@ export function buildReadback(draft: Draft): Readback {
     const field = draft.fields[key];
     if (field) lines.push(`${FIELD_LABELS[key]}: ${field.value}`);
   }
-  const text = `Here is the summary I have recorded. ${lines.join(". ")}. ${READBACK_QUESTION}`;
+  const text = `Here is the complaint summary I have prepared from what you told me. ${lines.join(". ")}. ${READBACK_QUESTION}`;
   return Object.freeze({ version: draft.version, lines: Object.freeze(lines), text });
 }

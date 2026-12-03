@@ -8,7 +8,16 @@
  *  - complaint-case creation: only an explicit yes to the readback creates a case.
  */
 import { describe, expect, it } from "vitest";
-import { IntakeController, MESSAGES, WELCOME_GREETING } from "../src/intake/controller.js";
+import {
+  alreadySavedMessage,
+  IntakeController,
+  MESSAGES,
+  savedMessage,
+  WELCOME_GREETING,
+} from "../src/intake/controller.js";
+import { buildReadback, READBACK_QUESTION } from "../src/intake/readback.js";
+import { applyUpdates, EMPTY_DRAFT } from "../src/intake/draft.js";
+import { FIELD_QUESTIONS } from "../src/intake/fields.js";
 import { FakeConversationEngine } from "../src/engine/fake.js";
 import { InMemoryRepository } from "../src/storage/memory.js";
 import { createAppLogger } from "../src/logger.js";
@@ -122,5 +131,133 @@ describe("behaviour matches the wording", () => {
     }
     const [stored] = await repo.listCases();
     expect(JSON.stringify(stored)).not.toMatch(/BVN|22233344455/);
+  });
+});
+
+describe("readback, terminal and saved-case wording", () => {
+  const draft = applyUpdates(EMPTY_DRAFT, [
+    { field: "category", value: "Disputed bill" },
+    { field: "state", value: "Lagos" },
+    { field: "area", value: "Lekki" },
+    { field: "description", value: "Bill doubled" },
+    { field: "evidence", value: "November bill" },
+  ]);
+  const readback = buildReadback(draft);
+  /** Words that would imply the complaint already exists as a saved or submitted case. */
+  const ALREADY_SAVED = /\b(saved|recorded|submitted|filed|logged|registered|created|reference)\b/i;
+
+  it("the readback is a prepared summary and does not imply the complaint has been saved", () => {
+    expect(readback.text.startsWith("Here is the complaint summary I have prepared from what you told me. ")).toBe(true);
+    const beforeQuestion = readback.text.slice(0, readback.text.length - READBACK_QUESTION.length);
+    expect(beforeQuestion).not.toMatch(ALREADY_SAVED);
+  });
+
+  it("the readback keeps its fields, ordering, version and confirmation question", () => {
+    expect(readback.version).toBe(1);
+    expect(readback.lines).toEqual([
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki",
+      "What happened: Bill doubled",
+      "Evidence you mentioned: November bill",
+    ]);
+    expect(readback.text).toBe(
+      `Here is the complaint summary I have prepared from what you told me. ${readback.lines.join(". ")}. ${READBACK_QUESTION}`,
+    );
+  });
+
+  it("the caller is explicitly asked to confirm before the complaint is saved, and nothing is saved yet", async () => {
+    expect(READBACK_QUESTION).toBe(
+      "If everything is correct, please say yes to save it. If anything is wrong, tell me what to change.",
+    );
+    const repo = new InMemoryRepository();
+    const controller = new IntakeController({
+      engine: new FakeConversationEngine(),
+      cases: repo,
+      outcomes: repo,
+      logger: createAppLogger({ level: "silent", destination: createLogCapture() }),
+    });
+    let reply = "";
+    for (const line of ["yes", DETAILS.first, DETAILS.description, DETAILS.finished]) {
+      reply = (await controller.handleUtterance("CA-R1", line)).reply;
+    }
+    expect(reply.endsWith(READBACK_QUESTION)).toBe(true);
+    expect(controller.getSnapshot("CA-R1")?.state).toBe("AwaitingConfirmation");
+    expect(await repo.listCases()).toEqual([]);
+  });
+
+  it("the ended message says no complaint case was created", () => {
+    expect(MESSAGES.ended).toBe("This call has ended. No complaint case was created. Goodbye.");
+    expect(MESSAGES.ended).not.toMatch(/\b(saved|reference|record(ed|ing)?)\b/i);
+  });
+
+  async function finishedCall(path: string[]) {
+    const repo = new InMemoryRepository();
+    const engine = new FakeConversationEngine();
+    const controller = new IntakeController({
+      engine,
+      cases: repo,
+      outcomes: repo,
+      logger: createAppLogger({ level: "silent", destination: createLogCapture() }),
+    });
+    const replies: string[] = [];
+    for (const line of path) {
+      if (line === "<engine-failure>") {
+        engine.failNext();
+        continue;
+      }
+      replies.push((await controller.handleUtterance("CA-T", line)).reply);
+    }
+    return { controller, repo, replies };
+  }
+
+  it("declined and failed calls never claim that a complaint case exists", async () => {
+    for (const path of [
+      ["no", "yes"],
+      ["yes", "<engine-failure>", DETAILS.first, "yes"],
+      ["yes", DETAILS.first, DETAILS.description, DETAILS.finished, "cancel", "yes"],
+    ]) {
+      const { repo, replies } = await finishedCall(path);
+      expect(await repo.listCases()).toEqual([]);
+      expect(replies.at(-1)).toBe(MESSAGES.ended);
+      for (const reply of replies) expect(reply, reply).not.toMatch(/reference|has been saved|already saved/i);
+    }
+  });
+
+  it("an abandoned call creates no case and has no case reference", async () => {
+    const { controller, repo, replies } = await finishedCall(["yes", DETAILS.first, DETAILS.description, DETAILS.finished]);
+    await controller.handleCallEnded("CA-T");
+    expect(await repo.listCases()).toEqual([]);
+    expect(await repo.getOutcome("CA-T")).toMatchObject({ outcome: "Abandoned", caseId: null });
+    for (const reply of replies) expect(reply).not.toMatch(/reference|has been saved|already saved/i);
+  });
+
+  it("a confirmed call still receives its actual case reference, including on a repeated yes", async () => {
+    const { repo, replies } = await finishedCall(["yes", DETAILS.first, DETAILS.description, DETAILS.finished, "yes", "yes"]);
+    const [stored] = await repo.listCases();
+    expect(stored?.id).toBe("VC-3001");
+    expect(replies.at(-2)).toBe(savedMessage("VC-3001"));
+    expect(replies.at(-2)).toContain("saved with reference V C 3 0 0 1");
+    expect(replies.at(-1)).toBe(alreadySavedMessage("VC-3001"));
+    expect(replies.at(-1)).not.toBe(MESSAGES.ended);
+  });
+
+  it('"audio recording" appears only where audio recording is discussed, and "record" is not used for preparing or saving', () => {
+    const customerFacing = [
+      WELCOME_GREETING,
+      ...Object.values(MESSAGES),
+      ...Object.values(FIELD_QUESTIONS),
+      READBACK_QUESTION,
+      readback.text,
+      savedMessage("VC-3001"),
+      alreadySavedMessage("VC-3001"),
+    ];
+    const sentencesWithRecord = customerFacing
+      .flatMap((text) => text.split(/(?<=[.?])\s+/))
+      .filter((sentence) => /record/i.test(sentence));
+    // Every remaining use of "record" is the one sentence about audio recording.
+    expect([...new Set(sentencesWithRecord)]).toEqual(["VoxCase does not make an audio recording of this call."]);
+    // Word boundaries: "VoxCase" itself contains "case".
+    for (const sentence of sentencesWithRecord) expect(sentence).not.toMatch(/\b(complaint|case|summary|save[ds]?)\b/i);
   });
 });

@@ -87,7 +87,7 @@ describe("no sensitive payloads in logs", () => {
     expect(text).not.toContain(FAKE.authToken);
     expect(text).not.toContain(FAKE.apiSecret);
     expect(text).not.toContain("invalid-signature");
-    expect(text).not.toContain("Here is the summary");
+    expect(text).not.toContain("complaint summary I have prepared");
     expect(text).not.toContain("voicePrompt\":\"");
 
     // The app installs no process-wide signal handlers when started in tests.

@@ -106,7 +106,7 @@ describe("readback and confirmation", () => {
     const r = await toReadback(controller, "CA20");
     expect(r.state).toBe("AwaitingConfirmation");
     expect(r.reply).toBe(
-      "Here is the summary I have recorded. Type of problem: Disputed bill. State: Lagos. Area: Lekki. " +
+      "Here is the complaint summary I have prepared from what you told me. Type of problem: Disputed bill. State: Lagos. Area: Lekki. " +
         `What happened: my November bill is twice the usual amount. ${READBACK_QUESTION}`,
     );
     expect(controller.getSnapshot("CA20")?.readbackVersion).toBe(2);
