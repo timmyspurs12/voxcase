@@ -82,7 +82,7 @@ export interface PhoneStatement {
   readonly title: string;
   readonly caseId: string;
   readonly draftNotice: string;
-  /** Reference, intake date, recipient and subject. */
+  /** Reference, case confirmation date, recipient and subject. */
   readonly header: readonly StatementField[];
   readonly recipientNote: string;
   readonly sections: readonly StatementSection[];
