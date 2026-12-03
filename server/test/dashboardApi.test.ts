@@ -8,7 +8,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CASES_API_PATH, isAuthorised } from "../src/api/cases.js";
 import { JURISDICTION_NOT_DETERMINED, REGULATORY_ROUTE_NOT_DETERMINED } from "../src/intake/caseRecord.js";
-import type { NewConfirmedCase } from "../src/storage/types.js";
+import type { NewConfirmedCase, StoredCase } from "../src/storage/types.js";
+import { expectedConfirmedLines } from "../src/storage/validation.js";
 import {
   DETAILS,
   eventually,
@@ -24,21 +25,16 @@ import { createHash } from "node:crypto";
 const TOKEN = "dashboard-token-for-tests-only-0123456789";
 const DESCRIPTION = "My November bill is twice the usual amount";
 
-function fixture(callSid: string, overrides: Partial<NewConfirmedCase> = {}): NewConfirmedCase {
-  return {
-    callSid,
-    confirmedVersion: 4,
-    confirmedAt: "2026-12-02T09:40:00.000Z",
-    fields: {
-      category: { value: "Disputed bill", provenance: "confirmed" },
-      state: { value: "Lagos", provenance: "confirmed" },
-      area: { value: "Lekki", provenance: "confirmed" },
-      discoAsReported: { value: "Eko", provenance: "confirmed" },
-      description: { value: DESCRIPTION, provenance: "confirmed" },
-    },
-    confirmedLines: ["Type of problem: Disputed bill", "State: Lagos", "Area: Lekki"],
-    ...overrides,
+function fixture(callSid: string): NewConfirmedCase {
+  const fields: NewConfirmedCase["fields"] = {
+    category: { value: "Disputed bill", provenance: "confirmed" },
+    state: { value: "Lagos", provenance: "confirmed" },
+    area: { value: "Lekki", provenance: "confirmed" },
+    discoAsReported: { value: "Eko", provenance: "confirmed" },
+    description: { value: DESCRIPTION, provenance: "confirmed" },
   };
+  // The readback lines the caller would have heard for exactly these fields.
+  return { callSid, confirmedVersion: 4, confirmedAt: "2026-12-02T09:40:00.000Z", fields, confirmedLines: expectedConfirmedLines(4, fields) };
 }
 
 async function get(t: TestApp, url: string, headers: Record<string, string> = {}) {
@@ -209,9 +205,20 @@ describe("dashboard API with a configured token", () => {
 
   it("a stored case missing a required detail is left out, and only its reference is logged", async () => {
     await t.repo.createConfirmedCase(fixture(newCallSid()));
-    await t.repo.createConfirmedCase(
-      fixture(newCallSid(), { fields: { category: { value: "Metering", provenance: "confirmed" } } }),
-    );
+    // Both repositories now refuse to store an incomplete case, so a record
+    // like this can only come from outside the storage contract (for example
+    // a hand-edited database). The API must still leave it out safely.
+    const incomplete: StoredCase = {
+      id: "VC-3002",
+      callSid: newCallSid(),
+      confirmedVersion: 2,
+      confirmedAt: "2026-12-02T09:41:00.000Z",
+      fields: { category: { value: "Metering", provenance: "confirmed" } },
+      confirmedLines: ["Type of problem: Metering"],
+      verifiedFacts: [],
+    };
+    const listCases = t.repo.listCases.bind(t.repo);
+    t.repo.listCases = async () => [...(await listCases()), incomplete];
     const response = await get(t, CASES_API_PATH, { authorization: `Bearer ${TOKEN}` });
     expect(response.statusCode).toBe(200);
     const body = JSON.parse(response.body) as { cases: Array<{ id: string }> };
