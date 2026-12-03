@@ -105,9 +105,14 @@ export function CaseDetailPage() {
         breadcrumb={[{ label: "Cases", to: "/cases" }, { label: caseRecord.id, mono: true }]}
         actions={
           phoneCase ? (
-            <Button disabled aria-describedby="phone-read-only">
-              Mark ready for review
-            </Button>
+            <>
+              <ButtonLink to={`/documents?case=${caseRecord.id}`} variant="alt">
+                Prepare complaint statement
+              </ButtonLink>
+              <Button disabled aria-describedby="phone-read-only">
+                Mark ready for review
+              </Button>
+            </>
           ) : (
             <>
               <ButtonLink to={`/documents?case=${caseRecord.id}`} variant="alt">
@@ -120,8 +125,9 @@ export function CaseDetailPage() {
       />
       {phoneCase ? (
         <WarningState>
-          <span id="phone-read-only">{PHONE_READ_ONLY_NOTE}</span> Complaint letters are not available for phone intake
-          cases yet.
+          <span id="phone-read-only">{PHONE_READ_ONLY_NOTE}</span> The regulatory route has not been determined, so the
+          complaint statement is a draft with no recipient: it uses only what the caller confirmed, is not submitted
+          and must be reviewed by the customer.
         </WarningState>
       ) : null}
 

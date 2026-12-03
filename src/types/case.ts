@@ -123,6 +123,14 @@ export const STATUS_LABELS: Record<CaseStatus, string> = {
 export const PHONE_JURISDICTION_NOT_DETERMINED = "Not yet determined";
 export const PHONE_REGULATORY_ROUTE_NOT_DETERMINED = "Not yet determined.";
 
+/**
+ * Titles of the optional caller-confirmed timeline entries in a phone intake
+ * case. The complaint statement reads these entries by title. Must match
+ * server/src/intake/caseRecord.ts (checked by a server test).
+ */
+export const PHONE_TIMELINE_DATES_TITLE = "Dates mentioned by caller";
+export const PHONE_TIMELINE_PREVIOUS_COMPLAINT_TITLE = "Previous complaint mentioned by caller";
+
 export const STATUS_ORDER: CaseStatus[] = ["Active", "Awaiting", "Ready", "Documented"];
 
 export const EVIDENCE_STATUS_LABELS: Record<EvidenceStatus, string> = {
