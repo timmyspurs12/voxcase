@@ -100,9 +100,11 @@ There is no setting to disable signature validation.
   generic `{"error":"Bad request"}`), carries `Cache-Control: no-store` and
   `X-Content-Type-Options: nosniff`, and no CORS headers.
 - **Saved, then reloaded.** The dashboard shows a change as saved only after
-  the 200, then reloads the cases. If that reload fails, it says "Saved on
-  the server, but the cases could not be reloaded." It never reports a
-  saved change as failed.
+  the 200, then reloads the cases. Until a reload actually completes it says
+  "Saved on the server. Reloading the cases…" (also when a newer refresh
+  replaces the first reload); if the reload fails, "Saved on the server, but
+  the cases could not be reloaded." It never reports a saved change as
+  failed, and never reports a reload as done before a GET completes.
 - **Caller reference.** For "caller got in touch" and "caller reports
   sending", the officer types the case reference the caller reads out. The
   server compares it with the case (ignoring case, spaces and dashes) and

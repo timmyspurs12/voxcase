@@ -122,6 +122,12 @@ export interface PhoneStatusAction {
  */
 export const SAVED_NOT_RELOADED = "Saved on the server, but the cases could not be reloaded.";
 
+/**
+ * A status change the server saved (POST 200) while its reload is still in
+ * flight: nothing newer has been loaded yet, so success is not claimed.
+ */
+export const SAVED_RELOAD_PENDING = "Saved on the server. Reloading the cases…";
+
 export const CALLER_REFERENCE_WARNING = "A case reference does not authorise sharing the draft or case details.";
 export const CALLER_REFERENCE_NOTE =
   "Type the case reference the caller gives you. It is checked against this case by the server and then discarded; it is not stored and it does not identify or verify the caller.";

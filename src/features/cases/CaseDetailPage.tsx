@@ -50,7 +50,11 @@ export function CaseDetailPage() {
         <>
           <PageHeader
             title="Case not shown"
-            subtitle={`The latest state of ${id} could not be loaded from the VoxCase server.`}
+            subtitle={
+              phone.savedNotReloaded.reload === "pending"
+                ? `Loading the latest state of ${id} from the VoxCase server.`
+                : `The latest state of ${id} could not be loaded from the VoxCase server.`
+            }
             breadcrumb={[{ label: "Cases", to: "/cases" }, { label: id, mono: true }]}
           />
           <SavedNotReloadedNotice />

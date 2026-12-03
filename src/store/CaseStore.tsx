@@ -48,26 +48,42 @@ export interface PhoneCaseState {
   /** True while a case review token is held in memory. The token itself is never in state. */
   reviewTokenHeld: boolean;
   /**
-   * A status change the server saved (POST 200) when no reload has succeeded
-   * since: the latest case state could not be loaded. Cleared by the next
-   * successful load and on disconnect. Holds no caller data.
+   * A status change the server saved (POST 200) that no completed reload has
+   * shown yet: "pending" while a reload is in flight, "failed" when the last
+   * reload failed. Cleared only when a GET actually completes successfully,
+   * and on disconnect. Holds no caller data.
    */
   savedNotReloaded: SavedNotReloaded | null;
 }
 
-/** A saved status change whose follow-up reload failed. */
-export interface SavedNotReloaded {
+/** A status change the server saved. */
+export interface SavedChange {
   caseId: string;
   revision: number;
   recordedAt: string;
 }
 
+/** A saved status change not yet shown by a completed reload. */
+export interface SavedNotReloaded extends SavedChange {
+  reload: "pending" | "failed";
+}
+
 /**
- * The outcome of a status change. On success, `reloaded` says whether the
- * follow-up GET succeeded: false means the change WAS saved on the server but
- * the latest case state could not be reloaded (never that the change failed).
+ * What happened to the reload after a saved change:
+ * - "loaded": a GET completed and the cases now come from it;
+ * - "failed": the reload failed;
+ * - "pending": the reload was superseded by a newer request that has not
+ *   finished; nothing has been loaded yet.
+ * Only "loaded" means the latest case state is shown.
  */
-export type PhoneStatusChangeOutcome = (Extract<StatusChangeResult, { ok: true }> & { reloaded: boolean }) | Extract<StatusChangeResult, { ok: false }>;
+export type ReloadOutcome = "loaded" | "failed" | "pending";
+
+/**
+ * The outcome of a status change. On success the change WAS saved on the
+ * server whatever `reload` says; a failed or pending reload is never a failed
+ * change.
+ */
+export type PhoneStatusChangeOutcome = (Extract<StatusChangeResult, { ok: true }> & { reload: ReloadOutcome }) | Extract<StatusChangeResult, { ok: false }>;
 
 interface CaseStoreValue {
   /** Phone intake cases (if loaded) followed by the demonstration cases. */
@@ -79,6 +95,7 @@ interface CaseStoreValue {
   updateEvidence: (caseId: string, evidenceId: string, received: boolean) => void;
   counts: Record<CaseStatus, number>;
   openCount: number;
+  /** Awaiting and Ready cases, plus Active phone intake cases (officer review). */
   attentionCases: CaseRecord[];
   phone: PhoneCaseState;
   /** Hold the dashboard token in memory (never in storage) and load phone cases. */
@@ -144,8 +161,8 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
   const reviewTokenRef = useRef<string | null>(null);
   const requestRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
-  // The last saved status change not yet followed by a successful reload.
-  const savedRef = useRef<SavedNotReloaded | null>(null);
+  // The last saved status change not yet followed by a completed, successful reload.
+  const savedRef = useRef<SavedChange | null>(null);
 
   /**
    * Load phone cases. "superseded": a newer request, a disconnect or unmount
@@ -158,7 +175,15 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
     const controller = new AbortController();
     abortRef.current = controller;
     const request = ++requestRef.current;
-    setPhone((prev) => ({ ...prev, status: "loading", connected: true, error: null }));
+    const saved = savedRef.current;
+    setPhone((prev) => ({
+      ...prev,
+      status: "loading",
+      connected: true,
+      error: null,
+      // Nothing is loaded yet: a saved change stays reported as saved, with its reload pending.
+      savedNotReloaded: saved ? { ...saved, reload: "pending" } : null,
+    }));
 
     let result: Awaited<ReturnType<typeof fetchPhoneCases>>;
     try {
@@ -180,7 +205,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
         connected: tokenRef.current !== null,
         error: result.error,
         // A change already saved stays reported as saved.
-        savedNotReloaded: savedRef.current,
+        savedNotReloaded: savedRef.current ? { ...savedRef.current, reload: "failed" } : null,
       });
       return "failed";
     }
@@ -267,8 +292,22 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
         // Saved on the server. Whatever happens to the reload, this change
         // is reported as saved, never as failed.
         savedRef.current = { caseId: result.caseId, revision: result.revision, recordedAt: result.recordedAt };
-        const reload = await load();
-        return { ...result, reloaded: reload !== "failed" };
+        const loaded = await load();
+        // Explicit: a superseded reload has loaded nothing, so it is pending
+        // (the newer request reports its own outcome), never "loaded".
+        let reload: ReloadOutcome;
+        switch (loaded) {
+          case "loaded":
+            reload = "loaded";
+            break;
+          case "failed":
+            reload = "failed";
+            break;
+          case "superseded":
+            reload = "pending";
+            break;
+        }
+        return { ...result, reload };
       }
       if (result.error === "unauthorized") {
         reviewTokenRef.current = null;
@@ -355,8 +394,11 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
 
   const openCount = counts.Active + counts.Awaiting + counts.Ready;
 
+  // Awaiting and Ready cases, plus Active phone intake cases ("Needs officer
+  // review"). Active demonstration cases are not added, so the demonstration
+  // queue is unchanged.
   const attentionCases = useMemo(
-    () => cases.filter((c) => c.status === "Awaiting" || c.status === "Ready"),
+    () => cases.filter((c) => c.status === "Awaiting" || c.status === "Ready" || (c.status === "Active" && isPhoneCase(c))),
     [cases],
   );
 

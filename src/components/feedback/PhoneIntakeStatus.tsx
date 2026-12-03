@@ -5,7 +5,7 @@ import { ErrorState, WarningState } from "./ErrorState";
 import { formatTime } from "../../utils/format";
 import { DemoNote } from "../layout/PageContainer";
 import { PHONE_ERROR_TITLES, PHONE_STORAGE_NOTE } from "../../selectors/origin";
-import { SAVED_NOT_RELOADED } from "../../selectors/phoneStatus";
+import { SAVED_NOT_RELOADED, SAVED_RELOAD_PENDING } from "../../selectors/phoneStatus";
 
 function issues(phone: PhoneCaseState): string[] {
   const out: string[] = [];
@@ -23,9 +23,10 @@ function issues(phone: PhoneCaseState): string[] {
 }
 
 /**
- * Shown when the server saved a status change (POST 200) but the cases could
- * not be reloaded afterwards. The change is reported as saved, never as
- * failed, and the officer is told not to record it again.
+ * Shown when the server saved a status change (POST 200) that no completed
+ * reload has shown yet: while the reload is pending, or after it failed. The
+ * change is reported as saved, never as failed, and the officer is told not
+ * to record it again. A pending reload is never presented as done.
  */
 export function SavedNotReloadedNotice() {
   const { phone, refreshPhoneCases } = useCases();
@@ -34,11 +35,12 @@ export function SavedNotReloadedNotice() {
   return (
     <WarningState>
       <p>
-        <b>{SAVED_NOT_RELOADED}</b>
+        <b>{saved.reload === "pending" ? SAVED_RELOAD_PENDING : SAVED_NOT_RELOADED}</b>
       </p>
       <p>
         The status change for {saved.caseId} was recorded on the VoxCase server at {formatTime(new Date(saved.recordedAt))}.
-        The latest case state is not shown here yet; there is no need to record the change again.{" "}
+        {saved.reload === "pending" ? " The latest case state has not been loaded yet" : " The latest case state is not shown here yet"}; there
+        is no need to record the change again.{" "}
         {phone.connected ? (
           <button type="button" className="text-button" onClick={refreshPhoneCases}>
             Reload cases

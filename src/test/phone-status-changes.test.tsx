@@ -62,11 +62,28 @@ function fakeServer(
     statusChanges: "enabled" | "not_configured" | "server_outdated";
     /** When set, GET /api/cases fails this way instead of answering. */
     getFailure: (() => Promise<Response>) | null;
+    /** When true, each GET waits until released (and rejects like fetch if aborted). */
+    holdGets: boolean;
+    /** Held GETs ignore abort, like a response that already arrived when a newer request started. */
+    ignoreAbort: boolean;
+    held: Array<{ aborted: boolean; settled: boolean; release: (ok: boolean) => void }>;
   } = {
     cases: options.cases ?? { "VC-3001": { status: "Active", revision: 0, reviewed: null } },
     statementVersion: options.statementVersion ?? 1,
     statusChanges: options.statusChanges ?? "enabled",
     getFailure: null,
+    holdGets: false,
+    ignoreAbort: false,
+    held: [],
+  };
+  const listResponse = () => {
+    const ids = Object.keys(state.cases);
+    return jsonResponse({
+      cases: ids.map((id) => phoneCaseJson({ id, status: state.cases[id].status })),
+      review: Object.fromEntries(ids.map((id) => [id, { revision: state.cases[id].revision, reviewedStatementVersion: state.cases[id].reviewed }])),
+      statementVersion: state.statementVersion,
+      statusChanges: state.statusChanges,
+    });
   };
   const calls: Call[] = [];
   const spy = mockFetch(async (input, init) => {
@@ -77,13 +94,28 @@ function fakeServer(
     calls.push({ method, url, authorization, body });
     if (method === "GET") {
       if (state.getFailure) return state.getFailure();
-      const ids = Object.keys(state.cases);
-      return jsonResponse({
-        cases: ids.map((id) => phoneCaseJson({ id, status: state.cases[id].status })),
-        review: Object.fromEntries(ids.map((id) => [id, { revision: state.cases[id].revision, reviewedStatementVersion: state.cases[id].reviewed }])),
-        statementVersion: state.statementVersion,
-        statusChanges: state.statusChanges,
-      });
+      if (state.holdGets) {
+        return new Promise<Response>((resolve, reject) => {
+          const entry = {
+            aborted: false,
+            settled: false,
+            release: (ok: boolean) => {
+              if (entry.settled) return;
+              entry.settled = true;
+              if (ok) resolve(listResponse());
+              else reject(new TypeError("Failed to fetch"));
+            },
+          };
+          state.held.push(entry);
+          init?.signal?.addEventListener("abort", () => {
+            if (entry.settled || state.ignoreAbort) return;
+            entry.aborted = true;
+            entry.settled = true;
+            reject(new DOMException("The operation was aborted.", "AbortError"));
+          });
+        });
+      }
+      return listResponse();
     }
     const id = decodeURIComponent(url.split("/")[3]);
     const decided = options.post ? await options.post(id, body, state) : "accept";
@@ -423,6 +455,127 @@ describe("recording a status change", () => {
     expect(screen.queryByText("Saved on the server, but the cases could not be reloaded.")).toBeNull();
   });
 
+  it("a reload superseded by another refresh is never reported as loaded; a failed replacement keeps the change saved; a later successful GET clears the notice", async () => {
+    const PENDING = "Saved on the server. Reloading the cases…";
+    const FAILED = "Saved on the server, but the cases could not be reloaded.";
+    const { user, router, calls, state } = await setup();
+    await go(router, "/cases/VC-3001");
+    state.holdGets = true;
+    // 1. Start the status change POST.
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+    // 2-3. The POST answered 200 and its follow-up GET has started (held).
+    await waitFor(() => expect(state.held).toHaveLength(1));
+    expect(posts(calls)).toHaveLength(1);
+    expect(state.cases["VC-3001"]).toMatchObject({ status: "Awaiting", revision: 1 });
+    const dialog = screen.getByRole("dialog");
+    await within(dialog).findByText(PENDING);
+    expect((within(dialog).getByRole("button", { name: "Saved" }) as HTMLButtonElement).disabled).toBe(true);
+
+    /** Nothing claims the reload succeeded: no plain saved message, and the case still shows what was last loaded. */
+    const noReloadClaimed = () => {
+      expect(screen.queryByText(/Saved on the server: VC-3001/)).toBeNull();
+      expect(within(main()).queryAllByText("Waiting for caller")).toHaveLength(0);
+      expect(document.body.textContent).not.toMatch(/Not saved|could not be saved|failed to save/i);
+    };
+    noReloadClaimed();
+    expect(screen.queryByText(FAILED)).toBeNull();
+
+    // 4. Another refresh supersedes the follow-up GET.
+    await user.click(within(dialog).getByRole("button", { name: "Reload cases" }));
+    await waitFor(() => expect(state.held).toHaveLength(2));
+    expect(state.held[0].aborted).toBe(true);
+    // The status change call returns with its reload still pending: the dialog
+    // closes, and both the toast and the panel say the reload is pending.
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getAllByText(PENDING).length).toBe(2);
+    expect(within(main()).getByText(/The latest case state has not been loaded yet/)).toBeTruthy();
+    // 5. Never claimed as reloaded before a GET completes.
+    noReloadClaimed();
+    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(within(main()).getAllByText("Needs officer review").length).toBeGreaterThan(0);
+
+    // 7. The replacement GET fails: the change is still reported as saved.
+    await act(async () => state.held[1].release(false));
+    await within(main()).findByText(FAILED);
+    expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("Case not shown");
+    expect(within(main()).queryByText(PENDING)).toBeNull();
+    noReloadClaimed();
+
+    // 6. A subsequent successful GET clears the notice.
+    await user.click(within(main()).getByRole("button", { name: "Reload cases" }));
+    await waitFor(() => expect(state.held).toHaveLength(3));
+    await within(main()).findByText(PENDING); // pending again while that GET is in flight
+    expect(within(main()).getByText("Loading the latest state of VC-3001 from the VoxCase server.")).toBeTruthy();
+    await act(async () => state.held[2].release(true));
+    await waitFor(() => expect(within(main()).queryByText(PENDING)).toBeNull());
+    expect(within(main()).queryByText(FAILED)).toBeNull();
+    expect(within(main()).getAllByText("Waiting for caller").length).toBeGreaterThan(0);
+    expect(posts(calls)).toHaveLength(1); // nothing was recorded twice
+  });
+
+  it("a reload superseded by a refresh that then succeeds clears the notice only when that GET completes, and a late answer to the superseded GET is ignored", async () => {
+    const PENDING = "Saved on the server. Reloading the cases…";
+    const { user, router, state } = await setup();
+    await go(router, "/cases/VC-3001");
+    state.holdGets = true;
+    state.ignoreAbort = true; // the superseded GET will still answer
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+    await waitFor(() => expect(state.held).toHaveLength(1));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reload cases" }));
+    await waitFor(() => expect(state.held).toHaveLength(2));
+    // The superseded GET now answers (with the new data): it is ignored, so
+    // nothing is claimed as loaded and the reload stays pending.
+    await act(async () => state.held[0].release(true));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(main()).getByText(PENDING)).toBeTruthy();
+    expect(screen.queryByText(/Saved on the server: VC-3001/)).toBeNull();
+    expect(within(main()).queryAllByText("Waiting for caller")).toHaveLength(0);
+    // Only the replacement GET completing clears the notice.
+    await act(async () => state.held[1].release(true));
+    await waitFor(() => expect(within(main()).queryByText(PENDING)).toBeNull());
+    expect(within(main()).getAllByText("Waiting for caller").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Saved on the server, but the cases could not be reloaded.")).toBeNull();
+  });
+
+  it("an earlier saved change still reloading is never taken for a new request's answer", async () => {
+    const PENDING = "Saved on the server. Reloading the cases…";
+    let release2: (response: Response) => void = () => undefined;
+    let count = 0;
+    const { user, router, state, calls } = await setup({
+      post: () => (count++ === 0 ? "accept" : new Promise<Response>((resolve) => (release2 = resolve))),
+    });
+    await go(router, "/cases/VC-3001");
+    state.holdGets = true;
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+    await waitFor(() => expect(state.held).toHaveLength(1));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Reload cases" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(within(main()).getByText(PENDING)).toBeTruthy();
+
+    // A second change on the same (not yet reloaded) case: in flight, it is
+    // "Saving…", never "Saved", and the earlier change's notice is not shown as its answer.
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Mark waiting" }));
+    await waitFor(() => expect(posts(calls)).toHaveLength(2));
+    expect(within(dialog).getByRole("button", { name: "Saving…" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Saved" })).toBeNull();
+    expect(within(dialog).queryByText(PENDING)).toBeNull();
+
+    // The server refuses it (the case moved on); the reload then completes.
+    await act(async () => release2(jsonResponse({ error: "revision_conflict" }, 409)));
+    await waitFor(() => expect(state.held).toHaveLength(3));
+    await act(async () => state.held[2].release(true));
+    expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toMatch(/^Not saved\. The case changed since it was loaded\./);
+    // The first change is shown as loaded now, and was never reported as failed.
+    expect(within(main()).queryByText(PENDING)).toBeNull();
+    expect(screen.queryByText("Saved on the server, but the cases could not be reloaded.")).toBeNull();
+    expect(state.cases["VC-3001"]).toMatchObject({ status: "Awaiting", revision: 1 });
+  });
+
   it("a dashboard behind the server version disables every change and explains reloading", async () => {
     const { router } = await setup({ statementVersion: 2, cases: { "VC-3001": { status: "Ready", revision: 1, reviewed: 2 } } });
     await go(router, "/cases/VC-3001");
@@ -479,6 +632,88 @@ describe("Overview and Documents wording", () => {
       expect(subtitle.textContent).toMatch(/1 reviewed phone intake draft is with the caller to decide whether to send\./);
       expect(subtitle.textContent).toMatch(/1 phone intake case needs officer review\./);
       expect(within(main()).getByText(/includes 1 phone intake draft with the caller/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("without phone cases, the Overview attention queue and headline are unchanged (Awaiting and Ready demonstration cases only)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      fakeServer();
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      renderApp("/", { now: REAL_NOW });
+      await act(async () => {
+        vi.advanceTimersByTime(700);
+      });
+      expect(within(main()).getByRole("heading", { level: 1 }).textContent).toBe("5 cases need a person today.");
+      expect(within(main()).getByText(/are waiting on customers/).textContent).toBe(
+        "3 are waiting on customers and 2 have letters ready for your review. Regulatory data is still demonstration only.",
+      );
+      const queue = within(main()).getByRole("heading", { name: "Needs attention" }).closest("section")!;
+      const ids = () => within(queue).queryAllByRole("link").map((a) => a.getAttribute("href"));
+      expect(ids()).toEqual(["/cases/VC-2044", "/cases/VC-2043", "/cases/VC-2041", "/cases/VC-2040", "/cases/VC-2029"]);
+      await user.click(within(queue).getByRole("button", { name: "Urgent" }));
+      expect(ids()).toEqual(["/cases/VC-2044", "/cases/VC-2041", "/cases/VC-2040"]);
+      await user.click(within(queue).getByRole("button", { name: "Waiting" }));
+      expect(ids()).toEqual(["/cases/VC-2044", "/cases/VC-2041", "/cases/VC-2029"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("the Overview attention queue includes Active phone cases (Needs officer review) but not Active demonstration cases, and the headline matches the subtitle", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { router, user } = await setup({
+        cases: {
+          "VC-3001": { status: "Active", revision: 0, reviewed: null },
+          "VC-3002": { status: "Ready", revision: 1, reviewed: 1 },
+          "VC-3003": { status: "Awaiting", revision: 1, reviewed: null },
+          "VC-3004": { status: "Documented", revision: 2, reviewed: null },
+        },
+      });
+      await go(router, "/");
+      await act(async () => {
+        vi.advanceTimersByTime(700);
+      });
+      const queue = within(main()).getByRole("heading", { name: "Needs attention" }).closest("section")!;
+      const ids = () => within(queue).queryAllByRole("link").map((a) => a.getAttribute("href"));
+      // All: the Active phone case is in, Active demonstration cases and Documented cases are not.
+      expect(ids()).toEqual(expect.arrayContaining(["/cases/VC-3001", "/cases/VC-3002", "/cases/VC-3003"]));
+      for (const out of ["/cases/VC-3004", "/cases/VC-2046", "/cases/VC-2037", "/cases/VC-2033"]) expect(ids()).not.toContain(out);
+      expect(ids()).toHaveLength(8);
+      const row = within(queue).getByRole("link", { name: /VC-3001/ });
+      expect(row.getAttribute("href")).toBe("/cases/VC-3001");
+      expect(within(row).getByText("Needs officer review")).toBeTruthy();
+      expect(within(row).getByText(/^Phone intake ·/)).toBeTruthy();
+
+      // Headline and subtitle agree: 4 waiting + 2 demo letters + 1 phone draft + 1 phone review = 8.
+      const headline = within(main()).getByRole("heading", { level: 1 }).textContent!;
+      expect(headline).toBe("8 cases need a person today.");
+      const subtitle = within(main()).getByText(/are waiting on customers/).textContent!;
+      const number = (pattern: RegExp) => Number(pattern.exec(subtitle)?.[1] ?? NaN);
+      const parts = [
+        number(/(\d+) are waiting on customers/),
+        number(/(\d+) have letters ready for your review/),
+        number(/(\d+) reviewed phone intake drafts? (?:is|are) with the caller/),
+        number(/(\d+) phone intake cases? needs? officer review/),
+      ];
+      expect(parts).toEqual([4, 2, 1, 1]);
+      expect(parts.reduce((a, b) => a + b, 0)).toBe(Number(headline.split(" ")[0]));
+
+      // Urgent keeps meaning High priority (phone cases have none); Waiting keeps meaning Awaiting.
+      await user.click(within(queue).getByRole("button", { name: "Urgent" }));
+      expect(ids()).toEqual(["/cases/VC-2044", "/cases/VC-2041", "/cases/VC-2040"]);
+      await user.click(within(queue).getByRole("button", { name: "Waiting" }));
+      expect(ids()).toEqual(expect.arrayContaining(["/cases/VC-3003", "/cases/VC-2044", "/cases/VC-2041", "/cases/VC-2029"]));
+      expect(ids()).toHaveLength(4);
+      await user.click(within(queue).getByRole("button", { name: "All" }));
+
+      // The row opens that case's Case Detail page.
+      await user.click(within(queue).getByRole("link", { name: /VC-3001/ }));
+      expect(router.state.location.pathname).toBe("/cases/VC-3001");
+      expect(within(main()).getByRole("heading", { name: "Phone case status" })).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

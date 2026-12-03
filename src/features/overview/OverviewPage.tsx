@@ -251,7 +251,8 @@ export function OverviewPage() {
   // A Ready phone case is a reviewed draft with the caller, not a letter awaiting review.
   const ready = attentionCases.filter((c) => c.status === "Ready" && !isPhoneCase(c)).length;
   const phoneDrafts = attentionCases.filter((c) => c.status === "Ready" && isPhoneCase(c)).length;
-  const phoneReviewNeeded = cases.filter((c) => c.status === "Active" && isPhoneCase(c)).length;
+  // Counted from the same queue as the headline, so the subtitle adds up to it.
+  const phoneReviewNeeded = attentionCases.filter((c) => c.status === "Active" && isPhoneCase(c)).length;
   const today = formatLongDate(DEMO_NOW);
   const activity = useMemo(() => selectRecentActivity(cases, 6), [cases]);
   const phoneCount = originCounts(cases).phone;

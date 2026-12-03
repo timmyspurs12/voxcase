@@ -5,6 +5,7 @@ import { CaseStatusBadge } from "../../components/data-display/CaseStatusBadge";
 import { ConfirmationDialog } from "../../components/feedback/ConfirmationDialog";
 import { useCases } from "../../store/CaseStore";
 import { useToast } from "../../hooks/useToast";
+import { SavedNotReloadedNotice } from "../../components/feedback/PhoneIntakeStatus";
 import type { CaseRecord } from "../../types/case";
 import type { StatusChangeBody, StatusChangeError } from "../../api/phoneCases";
 import {
@@ -15,6 +16,7 @@ import {
   phoneStatusLabel,
   readyReviewState,
   SAVED_NOT_RELOADED,
+  SAVED_RELOAD_PENDING,
   STATUS_CHANGE_ERROR_MESSAGES,
   statusChangeBlocker,
   type PhoneStatusAction,
@@ -22,6 +24,11 @@ import {
 
 /** Longest reference the server accepts. */
 const MAX_REFERENCE_LENGTH = 32;
+
+/** Identity of a saved-change notice, to tell one saved change from another. */
+function savedKey(saved: { caseId: string; revision: number; recordedAt: string } | null): string | null {
+  return saved ? `${saved.caseId}:${saved.revision}:${saved.recordedAt}` : null;
+}
 
 /**
  * Status of a phone intake case and the changes a case officer can record.
@@ -38,6 +45,9 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
   const [reference, setReference] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<StatusChangeError | null>(null);
+  // The saved-change notice as it was when this request was sent, so an
+  // earlier saved change is never taken for this request's 200.
+  const [savedBefore, setSavedBefore] = useState<string | null>(null);
 
   const review = phoneReview.review[caseRecord.id];
   const blocker = statusChangeBlocker(phoneReview);
@@ -46,6 +56,9 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
   const label = phoneStatusLabel(caseRecord, phoneReview);
   const ready = caseRecord.status === "Ready" ? readyReviewState(phoneReview, caseRecord.id) : null;
   const reviewed = review?.reviewedStatementVersion ?? null;
+  // A change to this case the server saved that no completed reload shows yet.
+  const savedHere = phone.savedNotReloaded?.caseId === caseRecord.id;
+  const savedThisRequest = saving && savedHere && savedKey(phone.savedNotReloaded) !== savedBefore;
 
   function open(next: PhoneStatusAction) {
     setAction(next);
@@ -70,6 +83,7 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
       ...(action.statementVersion !== undefined ? { statementVersion: action.statementVersion } : {}),
       ...(action.needsCallerReference ? { callerReference: reference.trim() } : {}),
     };
+    setSavedBefore(savedKey(phone.savedNotReloaded));
     setSaving(true);
     setError(null);
     const result = await changePhoneStatus(caseRecord.id, body);
@@ -78,8 +92,15 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
     setReference("");
     if (result.ok) {
       setAction(null);
-      // Saved either way: a failed reload never turns this into a failure.
-      show(result.reloaded ? `Saved on the server: ${caseRecord.id} ${action.label.toLowerCase()}` : SAVED_NOT_RELOADED);
+      // Saved whatever happened to the reload. Only a completed reload is
+      // reported as done; a failed or still-pending one is said plainly.
+      show(
+        result.reload === "loaded"
+          ? `Saved on the server: ${caseRecord.id} ${action.label.toLowerCase()}`
+          : result.reload === "failed"
+            ? SAVED_NOT_RELOADED
+            : SAVED_RELOAD_PENDING,
+      );
       return;
     }
     setError(result.error);
@@ -111,6 +132,7 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
           To record a change, enter the case review token in <Link to="/settings">Settings</Link>.
         </p>
       ) : null}
+      {savedHere && action === null ? <SavedNotReloadedNotice /> : null}
       <div className="phone-status-actions">
         {actions.map((a) => (
           <Button
@@ -151,6 +173,7 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
                   </small>
                 </div>
               ) : null}
+              {savedThisRequest ? <SavedNotReloadedNotice /> : null}
               {error ? (
                 <p className="dialog-error" role="alert">
                   {STATUS_CHANGE_ERROR_MESSAGES[error]}
@@ -159,7 +182,7 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
             </>
           ) : null
         }
-        confirmLabel={saving ? "Saving…" : (action?.confirmLabel ?? "Confirm")}
+        confirmLabel={saving ? (savedThisRequest ? "Saved" : "Saving…") : (action?.confirmLabel ?? "Confirm")}
         confirmDisabled={saving || !canChange || (action?.needsCallerReference === true && reference.trim() === "")}
         onConfirm={() => void confirm()}
         onCancel={close}
