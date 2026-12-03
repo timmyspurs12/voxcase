@@ -217,16 +217,18 @@ describe("phone cases are read-only", () => {
     expect(items).toContain("Open case");
   });
 
-  it("Documents and Consumer Status do not present letters or consumer pages for phone cases", async () => {
+  it("Documents offers a draft statement, never the demonstration letter, and Consumer Status stays unavailable", async () => {
     const { router } = await renderConnected();
     await go(router, "/documents?case=VC-3001");
-    expect(within(main()).getByText(/Complaint letters are not available for phone intake cases yet/)).toBeTruthy();
-    expect(within(main()).queryByRole("article")).toBeNull();
-    expect(within(main()).queryByRole("button", { name: "Download" })).toBeNull();
+    // Phase 2E: a draft complaint statement (see phone-statement.test.tsx),
+    // not the demonstration letter with its regulator placeholder.
+    expect(within(main()).getByRole("article", { name: "Customer complaint statement" })).toBeTruthy();
+    expect(within(main()).queryByRole("article", { name: /Complaint letter/ })).toBeNull();
+    expect(within(main()).queryByText(/Regulator, demonstration placeholder/)).toBeNull();
     const options = within(main()).getAllByRole("option") as HTMLOptionElement[];
     const phoneOptions = options.filter((o) => o.value === "VC-3001");
     expect(phoneOptions).toHaveLength(1);
-    expect(phoneOptions[0].disabled).toBe(true);
+    expect(phoneOptions[0].disabled).toBe(false);
 
     await go(router, "/status?case=VC-3001");
     expect(within(main()).getByText(/The consumer view is not available for phone intake cases yet/)).toBeTruthy();

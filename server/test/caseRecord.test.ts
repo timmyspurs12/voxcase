@@ -10,6 +10,8 @@ import type { StoredCase } from "../src/storage/types.js";
 import {
   PHONE_JURISDICTION_NOT_DETERMINED,
   PHONE_REGULATORY_ROUTE_NOT_DETERMINED,
+  PHONE_TIMELINE_DATES_TITLE,
+  PHONE_TIMELINE_PREVIOUS_COMPLAINT_TITLE,
 } from "../../src/types/case.js";
 
 const stored: StoredCase = {
@@ -70,6 +72,13 @@ describe("CaseRecord projection", () => {
       { id: "e1", label: "November bill", status: "missing", hint: "Mentioned on the call; not yet received" },
     ]);
     expect(projection.activity[0]?.at).toBe("2026-12-03T00:30:00+01:00");
+  });
+
+  it("titles caller-confirmed timeline entries as the dashboard's complaint statement expects", () => {
+    // src/features/documents/phoneStatement.ts finds these entries by title.
+    const confirmed = projection.timeline.filter((e) => e.provenance === "confirmed");
+    expect(confirmed.map((e) => e.title)).toEqual([PHONE_TIMELINE_DATES_TITLE, PHONE_TIMELINE_PREVIOUS_COMPLAINT_TITLE]);
+    expect(confirmed.map((e) => e.note)).toEqual(["since early November", "called the DisCo last week"]);
   });
 
   it("keeps the caller's state apart from the regulatory jurisdiction", () => {
