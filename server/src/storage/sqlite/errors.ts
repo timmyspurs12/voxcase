@@ -13,6 +13,7 @@ export type StorageProblem =
   | "locked"
   | "not_a_database"
   | "corrupt"
+  | "recovery_needed"
   | "foreign_database"
   | "inconsistent_header"
   | "newer_schema"
@@ -30,6 +31,8 @@ const MESSAGES: Record<StorageProblem, string> = {
   locked: "The database is in use by another process (probably a running VoxCase server). One database file serves one server process.",
   not_a_database: "The database file is not an SQLite database. It was left unchanged.",
   corrupt: "The database file is damaged. It was left unchanged; restore it from a backup.",
+  recovery_needed:
+    "The database has an interrupted write that SQLite can only recover by changing the file. It was left unchanged; see docs/storage.md.",
   foreign_database: "The database file belongs to another application. It was left unchanged.",
   inconsistent_header: "The database file has a VoxCase identifier but no schema version. It was left unchanged.",
   newer_schema: "The database was created by a newer version of VoxCase. It was left unchanged; upgrade VoxCase.",
@@ -44,7 +47,11 @@ const MESSAGES: Record<StorageProblem, string> = {
 
 export class StorageStartupError extends Error {
   readonly problem: StorageProblem;
-  /** Primary SQLite result code or filesystem error code, when there is one. Never a path. */
+  /**
+   * Primary SQLite result code, filesystem error code, or the name of the
+   * failed check or schema element (e.g. "table:cases"), when there is one.
+   * Never a path or a stored value.
+   */
   readonly detail: string | null;
 
   constructor(problem: StorageProblem, detail: string | null = null) {

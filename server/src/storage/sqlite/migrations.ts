@@ -8,6 +8,10 @@
  *   schema change and the version.
  * - An applied migration is never edited. A schema change is a new migration.
  * - Before migrating an existing VoxCase database, a verified backup is made.
+ * - An existing database is checked (integrity_check, foreign_key_check and
+ *   the full schema contract in schema.ts) read-only before any writable
+ *   connection is opened (preflight.ts), again under the writable lock, and
+ *   again after migrating.
  *
  * All SQL here is static. The value lists in the CHECK constraints are
  * written out (DDL must not change after it has been applied); tests compare
@@ -18,15 +22,9 @@ import type { SqliteConnection } from "./database.js";
 import { StorageStartupError, toStartupError } from "./errors.js";
 import { createVerifiedBackup, type BackupResult } from "./backup.js";
 import { VOXCASE_APPLICATION_ID } from "./constants.js";
+import { checkIntegrity, verifyDatabase, verifySchema, type Migration } from "./schema.js";
 
-export { VOXCASE_APPLICATION_ID };
-
-export interface Migration {
-  readonly version: number;
-  readonly name: string;
-  /** Static SQL. Must set PRAGMA user_version to `version` and must not contain BEGIN or COMMIT. */
-  readonly sql: string;
-}
+export { VOXCASE_APPLICATION_ID, checkIntegrity, verifyDatabase, verifySchema, type Migration };
 
 const MIGRATION_1_SQL = `
 CREATE TABLE cases (
@@ -136,18 +134,6 @@ export function identifyDatabase(connection: SqliteConnection, latestVersion = L
   }
 }
 
-/** PRAGMA quick_check must report exactly "ok". */
-export function checkIntegrity(connection: SqliteConnection): void {
-  let rows;
-  try {
-    rows = connection.prepare("PRAGMA quick_check").all();
-  } catch (error) {
-    const startupError = toStartupError(error, "integrity_check_failed");
-    throw startupError.problem === "locked" ? startupError : new StorageStartupError("integrity_check_failed", startupError.detail);
-  }
-  if (rows.length !== 1 || rows[0]?.quick_check !== "ok") throw new StorageStartupError("integrity_check_failed");
-}
-
 function applyMigration(connection: SqliteConnection, migration: Migration): void {
   try {
     connection.immediate(() => {
@@ -164,24 +150,6 @@ function applyMigration(connection: SqliteConnection, migration: Migration): voi
     const startupError = toStartupError(error, "migration_failed");
     throw startupError.problem === "locked" ? startupError : new StorageStartupError("migration_failed", startupError.detail);
   }
-}
-
-/** Check the finished schema before the server accepts requests. */
-export function verifySchema(connection: SqliteConnection, expectedVersion: number): void {
-  if (readInteger(connection, "PRAGMA application_id") !== VOXCASE_APPLICATION_ID) throw new StorageStartupError("schema_mismatch");
-  if (readInteger(connection, "PRAGMA user_version") !== expectedVersion) throw new StorageStartupError("schema_mismatch");
-  for (const [table, columns] of Object.entries(EXPECTED_COLUMNS)) {
-    const info = connection.prepare("SELECT strict FROM pragma_table_list WHERE schema = 'main' AND name = ?").get(table);
-    if (info?.strict !== 1) throw new StorageStartupError("schema_mismatch");
-    const actual = connection
-      .prepare("SELECT name FROM pragma_table_info(?) ORDER BY cid")
-      .all(table)
-      .map((row) => row.name);
-    if (actual.length !== columns.length || actual.some((name, index) => name !== columns[index])) {
-      throw new StorageStartupError("schema_mismatch");
-    }
-  }
-  if (connection.prepare("PRAGMA foreign_key_check").all().length > 0) throw new StorageStartupError("integrity_check_failed");
 }
 
 /** Confirm the connection runs with every safety setting the store relies on. */
@@ -216,8 +184,14 @@ export interface PrepareResult {
 
 /**
  * Bring an opened (writable, exclusive) connection to the latest schema:
- * identify, switch to WAL, lock, check integrity, back up, migrate, verify.
- * Throws StorageStartupError; never deletes, resets or recreates a file.
+ * identify and verify again under this connection's lock, switch to WAL,
+ * lock, back up, migrate, verify again.
+ *
+ * Call this only for a file that passed preflightDatabase() (preflight.ts):
+ * closing a writable connection can checkpoint the WAL, so the checks that
+ * leave a refused file unchanged happen there, read-only. The repeat here
+ * makes sure a file that changed after preflight is never used unverified.
+ * Throws StorageStartupError; never deletes, resets, repairs or recreates a file.
  */
 export async function prepareDatabase(connection: SqliteConnection, options: PrepareOptions): Promise<PrepareResult> {
   const migrations = options.migrations ?? MIGRATIONS;
@@ -226,29 +200,30 @@ export async function prepareDatabase(connection: SqliteConnection, options: Pre
     if (migration.version !== index + 1) throw new Error("Migrations must be numbered 1, 2, 3, ... in order.");
   });
 
+  // The first read takes the lock (locking_mode=EXCLUSIVE), so what is verified here is what gets used.
   const status = identifyDatabase(connection, latest);
+  if (status.kind === "managed") verifyDatabase(connection, migrations, status.schemaVersion);
   try {
-    // Only now, for an empty file or a VoxCase database, change anything.
+    // Only now, for an empty file or a verified VoxCase database, change anything.
     connection.enableWal();
     connection.acquireLock();
   } catch (error) {
     throw toStartupError(error, "unsafe_settings");
   }
-  if (status.kind === "managed") checkIntegrity(connection);
 
   const pending = migrations.filter((migration) => migration.version > status.schemaVersion);
   let backup: BackupResult | null = null;
   if (status.kind === "managed" && pending.length > 0) {
     backup = await createVerifiedBackup(connection, options.backupDirectory, {
       expectedSchemaVersion: status.schemaVersion,
+      migrations,
       ...(options.now ? { now: options.now } : {}),
     });
   }
   for (const migration of pending) applyMigration(connection, migration);
 
   try {
-    verifySchema(connection, latest);
-    checkIntegrity(connection);
+    verifyDatabase(connection, migrations, latest);
     verifyConnectionSettings(connection);
   } catch (error) {
     throw toStartupError(error, "schema_mismatch");

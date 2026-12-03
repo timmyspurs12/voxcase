@@ -12,6 +12,7 @@
  *   reads statement.expandedSQL, either of which would expose bound values.
  */
 import { DatabaseSync, backup as sqliteBackup } from "node:sqlite";
+import { pathToFileURL } from "node:url";
 
 export type SqlParameter = null | number | bigint | string;
 export type SqlRow = Readonly<Record<string, unknown>>;
@@ -56,6 +57,7 @@ export function sqliteResultCode(error: unknown): number | undefined {
 
 export const SQLITE_BUSY = 5;
 export const SQLITE_LOCKED = 6;
+export const SQLITE_READONLY = 8;
 export const SQLITE_CORRUPT = 11;
 export const SQLITE_NOTADB = 26;
 
@@ -93,8 +95,29 @@ export class SqliteConnection {
    * separately by enableWal(), after the caller has identified the file.
    */
   static open(path: string, options: OpenOptions = {}): SqliteConnection {
-    const readOnly = options.readOnly ?? false;
-    const exclusive = options.exclusive ?? !readOnly;
+    return SqliteConnection.create(path, options.readOnly ?? false, options.exclusive ?? !(options.readOnly ?? false));
+  }
+
+  /**
+   * Open a database for inspection only, in a way that cannot write to any of
+   * its files, and whose close never checkpoints (see preflight.ts for when
+   * each mode applies):
+   *
+   * - "wal": the database, -wal and -shm are all opened read-only (URI
+   *   parameters mode=ro and readonly_shm=1). If no other connection has the
+   *   -shm open, SQLite does not trust it and reads committed transactions
+   *   straight from the WAL file. Needs existing -wal and -shm files.
+   * - "immutable": mode=ro and immutable=1. Reads the main file only, takes
+   *   no locks and creates no files. Only correct when there is no -wal or
+   *   rollback journal, so the main file holds every committed transaction.
+   */
+  static openForInspection(path: string, mode: "wal" | "immutable"): SqliteConnection {
+    const uri = pathToFileURL(path);
+    uri.search = mode === "wal" ? "?mode=ro&readonly_shm=1" : "?mode=ro&immutable=1";
+    return SqliteConnection.create(uri, true, false);
+  }
+
+  private static create(path: string | URL, readOnly: boolean, exclusive: boolean): SqliteConnection {
     const database = new DatabaseSync(path, {
       readOnly,
       enableForeignKeyConstraints: true,
@@ -224,7 +247,12 @@ export class SqliteConnection {
     return sqliteBackup(this.db, path);
   }
 
-  /** Close once; later calls do nothing. Checkpoints the WAL into the main file first. */
+  /**
+   * Close once; later calls do nothing. A writable connection checkpoints the
+   * WAL into the main file first (and SQLite itself checkpoints when the last
+   * writable connection closes), so a writable connection is only ever opened
+   * on a database that has passed the read-only preflight (preflight.ts).
+   */
   close(): void {
     const database = this.database;
     if (database === null) return;

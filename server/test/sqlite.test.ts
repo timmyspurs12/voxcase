@@ -378,7 +378,7 @@ describe("startup checks and migrations", () => {
     const backupFile = path.join(location.backupDirectory, "voxcase-20261202T093000123Z.db");
     const backup = rawConnection(backupFile, true);
     expect(value(backup, "PRAGMA user_version")).toBe(1);
-    expect(value(backup, "PRAGMA quick_check")).toBe("ok");
+    expect(value(backup, "PRAGMA integrity_check")).toBe("ok");
     expect(value(backup, "SELECT call_sid FROM cases")).toBe(s1);
     backup.close();
 
@@ -443,7 +443,7 @@ describe("startup checks and migrations", () => {
     expect(sha256(location.databasePath)).toBe(hash);
   });
 
-  it("a database that fails quick_check blocks startup and is left unchanged", async () => {
+  it("a database that fails its integrity check blocks startup and is left unchanged", async () => {
     const location = tempLocation();
     const store = await openStore(location);
     for (let i = 0; i < 150; i += 1) await store.repository.createConfirmedCase(validCase(sid(), ALL_FIELDS));
@@ -502,7 +502,7 @@ describe("other processes", () => {
     expect((await reopened.repository.listCases()).map((c) => c.id)).toEqual(
       Array.from({ length: 25 }, (_v, i) => `VC-${3001 + i}`),
     );
-    expect(value(reopened.connection, "PRAGMA quick_check")).toBe("ok");
+    expect(value(reopened.connection, "PRAGMA integrity_check")).toBe("ok");
     expect((await reopened.repository.createConfirmedCase(validCase(sid()))).case.id).toBe("VC-3026");
     reopened.connection.close();
   }, 20_000);

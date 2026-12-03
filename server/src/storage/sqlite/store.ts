@@ -1,7 +1,9 @@
 /**
- * Open the VoxCase database for the server: create the directory, open one
- * exclusive connection, check and migrate the file, and hand back a
- * repository. Any failure closes the connection and throws a
+ * Open the VoxCase database for the server: create the directory, check the
+ * file read-only (preflight.ts), open one exclusive connection, check again
+ * and migrate, and hand back a repository. A file refused by the preflight is
+ * never opened for writing, so it is left exactly as it was (including any
+ * committed transactions still in its -wal). Any failure throws a
  * StorageStartupError; nothing is deleted, reset or recreated, and there is
  * no fallback to memory.
  *
@@ -17,6 +19,7 @@ import type { DatabaseLocation } from "../dbPath.js";
 import { SqliteConnection } from "./database.js";
 import { StorageStartupError, toStartupError } from "./errors.js";
 import { prepareDatabase, type Migration, type PrepareResult } from "./migrations.js";
+import { preflightDatabase } from "./preflight.js";
 import { SqliteRepository } from "./repository.js";
 
 export interface OpenedStore {
@@ -69,10 +72,13 @@ export function prepareFiles(location: DatabaseLocation): void {
 
 export async function openStore(location: DatabaseLocation, options: OpenStoreOptions = {}): Promise<OpenedStore> {
   prepareFiles(location);
+  // Throws for any file that must be refused, without having changed it.
+  const preflight = preflightDatabase(location.databasePath, options.migrations);
   let connection: SqliteConnection;
   try {
     connection = SqliteConnection.open(location.databasePath, { exclusive: true });
   } catch (error) {
+    preflight.release();
     throw toStartupError(error, "storage_unavailable");
   }
   try {
@@ -81,10 +87,13 @@ export async function openStore(location: DatabaseLocation, options: OpenStoreOp
       ...(options.now ? { now: options.now } : {}),
       ...(options.migrations ? { migrations: options.migrations } : {}),
     });
+    // The exclusive lock is held now, so no other connection can be using the -shm.
+    preflight.release();
     tightenPermissions(location.databasePath);
     const repository = new SqliteRepository(connection);
     return { connection, repository, result };
   } catch (error) {
+    preflight.release();
     connection.close();
     throw toStartupError(error, "storage_unavailable");
   }

@@ -11,6 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CASES_API_PATH } from "../src/api/cases.js";
 import { openStore } from "../src/storage/sqlite/store.js";
+import { MIGRATIONS } from "../src/storage/sqlite/migrations.js";
 import { DETAILS, eventually, FAKE, newCallSid, SimulatedRelay, startTestApp, type TestApp } from "./helpers.js";
 import { makeTempDir, rawConnection, removeTempDirs, sha256, tempLocation } from "./sqliteHelpers.js";
 
@@ -181,6 +182,28 @@ describe("server entry point with SQLite", () => {
     expect(server.output()).not.toContain("someone-elses");
     expect(server.output()).not.toContain("TAC Server started");
     expect(sha256(dbPath)).toBe(hash);
+  }, 30_000);
+
+  it("exits non-zero without listening for a VoxCase v1 database missing a schema guarantee, and leaves it unchanged", async () => {
+    const dir = makeTempDir();
+    const dbPath = path.join(dir, "voxcase.db");
+    // Same application id, user_version, columns and STRICT tables, but no AUTOINCREMENT.
+    const sql = (MIGRATIONS[0]?.sql ?? "")
+      .replace("INTEGER PRIMARY KEY AUTOINCREMENT CHECK", "INTEGER PRIMARY KEY CHECK")
+      .replace("INSERT INTO sqlite_sequence (name, seq) VALUES ('cases', 3000);\n", "");
+    expect(sql).not.toContain("AUTOINCREMENT");
+    const malformed = rawConnection(dbPath);
+    malformed.exec(sql);
+    malformed.close();
+    const hash = sha256(dbPath);
+    const files = fs.readdirSync(dir).sort();
+    const server = startServer(dbPath);
+    expect(await server.exit).toBe(1);
+    expect(server.output()).toContain('"problem":"schema_mismatch"');
+    expect(server.output()).not.toContain(dir);
+    expect(server.output()).not.toContain("TAC Server started");
+    expect(sha256(dbPath)).toBe(hash);
+    expect(fs.readdirSync(dir).sort()).toEqual(files);
   }, 30_000);
 
   it("exits non-zero for a database path inside the repository outside server/data/", async () => {

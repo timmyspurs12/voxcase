@@ -3,7 +3,8 @@
  *
  * A backup is written under a temporary ".partial" name, switched from WAL to
  * a single self-contained file (journal_mode=DELETE), reopened read-only and
- * checked (quick_check, application id, schema version). Only then does it get
+ * checked: integrity_check, foreign_key_check, application id, schema version
+ * and the full schema contract (schema.ts). Only then does it get
  * its final name, voxcase-<UTC timestamp>.db. If anything fails, the partial
  * file is removed and the error is raised: a failed backup is never reported
  * or kept as a good one. Finished backups are never deleted by VoxCase.
@@ -16,6 +17,7 @@ import path from "node:path";
 import { SqliteConnection } from "./database.js";
 import { StorageStartupError, toStartupError } from "./errors.js";
 import { VOXCASE_APPLICATION_ID } from "./constants.js";
+import { verifyDatabase, type Migration } from "./schema.js";
 
 export interface BackupResult {
   /** File name only (no directory), safe to log. */
@@ -27,6 +29,8 @@ export interface BackupResult {
 
 export interface BackupOptions {
   readonly expectedSchemaVersion: number;
+  /** The migrations that define the schema contract the backup must match. */
+  readonly migrations: readonly Migration[];
   readonly now?: () => Date;
   /** Tests only: called after the copy, before verification. */
   readonly afterCopy?: (partialPath: string) => void;
@@ -66,8 +70,13 @@ function removeQuietly(file: string): void {
   }
 }
 
-/** Open a backup read-only and check it is a sound VoxCase database at the expected schema version. */
-export function verifyBackupFile(file: string, expectedSchemaVersion: number, applicationId: number): void {
+/** Open a backup read-only and check it is a sound VoxCase database with the expected schema. */
+export function verifyBackupFile(
+  file: string,
+  expectedSchemaVersion: number,
+  applicationId: number,
+  migrations: readonly Migration[],
+): void {
   const connection = SqliteConnection.open(file, { readOnly: true, exclusive: false });
   try {
     const value = (sql: string): unknown => {
@@ -75,10 +84,13 @@ export function verifyBackupFile(file: string, expectedSchemaVersion: number, ap
       return row ? Object.values(row)[0] : undefined;
     };
     if (value("PRAGMA journal_mode") !== "delete") throw new StorageStartupError("backup_failed", "journal_mode");
-    const check = connection.prepare("PRAGMA quick_check").all();
-    if (check.length !== 1 || check[0]?.quick_check !== "ok") throw new StorageStartupError("backup_failed", "quick_check");
     if (value("PRAGMA application_id") !== applicationId) throw new StorageStartupError("backup_failed", "application_id");
     if (value("PRAGMA user_version") !== expectedSchemaVersion) throw new StorageStartupError("backup_failed", "user_version");
+    try {
+      verifyDatabase(connection, migrations, expectedSchemaVersion);
+    } catch (error) {
+      throw new StorageStartupError("backup_failed", error instanceof StorageStartupError ? error.problem : null);
+    }
   } finally {
     connection.close();
   }
@@ -112,7 +124,7 @@ export async function createVerifiedBackup(
     } finally {
       writable.close();
     }
-    verifyBackupFile(partialPath, options.expectedSchemaVersion, VOXCASE_APPLICATION_ID);
+    verifyBackupFile(partialPath, options.expectedSchemaVersion, VOXCASE_APPLICATION_ID, options.migrations);
     if (process.platform !== "win32") fs.chmodSync(partialPath, 0o600);
 
     // link() fails if the final name appeared meanwhile, so nothing is overwritten.

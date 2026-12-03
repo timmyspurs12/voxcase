@@ -142,13 +142,16 @@ bookkeeping row is missing.
 
 ## Startup
 
-In order: configuration, path rules, create the data directory, open one
-exclusive connection with the settings above, identify the file, integrity
-check, migrations, schema and settings verification, repository, app, listen.
+In order: configuration, path rules, create the data directory, read-only
+preflight (identify the file and, for an existing database, verify it; see
+below), open one exclusive connection with the settings above, identify and
+verify again under its lock, migrations, verify again plus the connection
+settings, repository, app, listen.
 
 - An empty file is initialised. A file from another application, a file with
-  a newer schema version, a non-SQLite file or a damaged file (failing
-  `PRAGMA quick_check`) is refused and left unchanged.
+  a newer schema version, a non-SQLite file, a damaged file or a file whose
+  schema does not match is refused by the preflight and left unchanged: the
+  main file and any `-wal`, `-shm` or `-journal` next to it, byte for byte.
 - Before migrating an existing database, a verified backup is written to
   `server/data/backups/`.
 - Migrations are forward-only; each runs in one transaction that also sets
@@ -158,6 +161,82 @@ check, migrations, schema and settings verification, repository, app, listen.
   that contains no stored data or paths.
 - On `SIGINT`/`SIGTERM` the graceful shutdown (open calls first) finishes, then
   the database is checkpointed and closed once.
+
+### Read-only preflight
+
+A writable SQLite connection checkpoints a WAL database when it closes:
+VoxCase asks for it, and SQLite does it anyway when the last writable
+connection closes. After a crash, committed transactions can still be in the
+`-wal` file, so opening a file for writing only to refuse it would copy them
+into the main file and delete the `-wal`. To avoid that, every check that can
+refuse a file runs first on a connection that cannot write
+(`server/src/storage/sqlite/preflight.ts`). How the file is read depends on
+the files next to it:
+
+| Next to the database | Preflight |
+|---|---|
+| Main file empty, plus a `-wal` or `-journal` | Refused (`recovery_needed`) before SQLite opens it; SQLite would delete those files, even read-only |
+| A `-journal` | Refused (`recovery_needed`): an interrupted write in rollback mode that SQLite can only read by rolling it back. VoxCase uses WAL, so this only follows an interrupted very first start, or belongs to another program |
+| A `-wal` (after a crash, or while a server runs) | Opened with `mode=ro` and `readonly_shm=1`: main file, `-wal` and `-shm` opened read-only, so nothing can be written or checkpointed. SQLite reads committed transactions from the `-wal` itself. Normal locks, so a running server is reported as `locked` |
+| No `-wal` (closed normally) | Opened with `mode=ro` and `immutable=1`: the main file holds every committed transaction; no locks, no files created |
+
+On that connection: identification, then everything under "Database
+verification". Only if it passes is the writable, exclusive connection
+opened. That connection repeats the identification and verification under
+its lock (taken by its first read), so a file that changed after the
+preflight is never used unverified. `db:backup` uses the same preflight.
+
+One temporary file: on Linux and macOS SQLite cannot read a `-wal`
+read-only without a `-shm`, and a stopped VoxCase server leaves a `-wal` but
+no `-shm` (it keeps the WAL index in memory). The preflight then creates an
+empty `-shm` (it holds no data; here it is only read) and removes it again:
+straight after a refusal, or once the writable connection holds the lock.
+
+If startup reports `recovery_needed`: stop everything that uses the file and
+copy the whole folder somewhere safe first. A `-journal` next to an empty
+main file means the very first start was interrupted before anything was
+stored; you can then delete the empty main file and the `-journal`. VoxCase
+never leaves a `-wal` next to an empty main file. Otherwise restore from a
+backup, or recover the copy with the `sqlite3` tool.
+
+### Database verification
+
+Every existing VoxCase database is checked before it is used, migrated or
+backed up, after migrating, and every backup copy is checked the same way
+(`verifyDatabase` in `server/src/storage/sqlite/schema.ts`). The application
+id and `user_version` are only the first step; on their own they do not prove
+the file still has the storage guarantees.
+
+1. **`PRAGMA integrity_check`** must return exactly `ok`. This covers page
+   structure, STRICT column types, `NOT NULL`, `CHECK` and `UNIQUE`
+   constraints, and that every index matches its table. `PRAGMA quick_check`
+   is not used: it skips `UNIQUE` constraints and does not compare index
+   content with table content (a test shows a damaged index that passes
+   `quick_check` and fails `integrity_check`).
+2. **Schema comparison.** The migrations up to the file's version are applied
+   to a private in-memory database, and the file must match it exactly:
+   every row of `sqlite_schema` (type, name, table and `CREATE` text, so every
+   column definition, `CHECK`, `UNIQUE`, `PRIMARY KEY`, `AUTOINCREMENT`,
+   foreign key and `STRICT` flag), plus `pragma_table_list`,
+   `pragma_table_xinfo`, `pragma_index_list`, `pragma_index_xinfo` and
+   `pragma_foreign_key_list` for each table. Any extra table, view, index or
+   trigger is refused. (`sqlite_stat*` tables from `ANALYZE` are ignored.)
+3. **Explicit invariants**, checked through introspection independently of
+   the comparison: both tables `STRICT`; `cases.case_number` an `INTEGER
+   PRIMARY KEY AUTOINCREMENT` with `CHECK (case_number >= 3001)`;
+   `sqlite_sequence` present with a value of at least 3000 and at least the
+   highest case number (so numbers are never reused); unique indexes on
+   `cases(call_sid)` and `cases(case_number, call_sid)`; `call_outcomes.call_sid`
+   the primary key; exactly one foreign key, `(case_number, call_sid)` →
+   `cases`; the outcome, last-active-state, Confirmed/case-number,
+   Failed/failure-reason, Call SID, timestamp and field-length `CHECK`s.
+4. **`PRAGMA foreign_key_check`** must find nothing (`integrity_check` does
+   not check foreign keys).
+
+A failure reports only the kind of problem and the name of the schema part
+(for example `schema_mismatch`, `objects`), never a value or a path.
+`integrity_check` reads the whole file, so startup and backups take longer on
+a very large database.
 
 ## Permissions
 
@@ -177,10 +256,13 @@ npm run db:backup     # builds, then backs up; stop the server first
 ```
 
 - Refuses while the server is running (it cannot get the lock).
+- Runs the same read-only preflight as the server first, so a refused
+  database is never opened for writing and is left unchanged.
 - Uses SQLite's online backup API, writes `voxcase-<UTC timestamp>.db`
   (never overwriting an existing file), converts the copy to a single
-  self-contained file, then reopens it read-only and checks `quick_check`, the
-  application id and the schema version. If any step fails, the partial file
+  self-contained file, then reopens it read-only and checks the application
+  id, the schema version and everything under "Database verification".
+  The source database is verified the same way before it is copied. If any step fails, the partial file
   is removed and the command exits with code 1; it never reports a failed
   backup as a success.
 - Prints the backup's file name, never a full path.
@@ -204,6 +286,18 @@ npm run db:backup     # builds, then backs up; stop the server first
 - One server process per database file; no replication or remote access.
 - Backups are manual and on the same disk.
 - The case/outcome crash gap described above.
+- Preflight and lock are two steps. If another program changed the file
+  between them (in the milliseconds of startup, which already breaks the
+  one-process rule), the check under the lock still refuses an invalid file,
+  so it is never used. In that one case, though, the file has already been
+  opened for writing, and closing that connection may checkpoint its `-wal`.
+  `node:sqlite` exposes no way to stop the checkpoint on close.
+- If another program opens the database at the moment the preflight removes
+  the empty `-shm` it created, that program can be left with a `-shm` other
+  processes cannot see. This also needs a second process during startup, and
+  preflight only removes the file while it is still empty.
+- An interrupted write in rollback mode (a `-journal`) is refused rather than
+  recovered; see "Read-only preflight".
 - The abrupt-kill test proves that committed data survives a killed process
   and the file reopens cleanly. It does not prove behaviour on power loss,
   which also depends on the disk and operating system honouring flushes.
