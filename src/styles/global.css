@@ -1072,7 +1072,7 @@ del {
 
 .badge-outdated {
   background: #e9e7df;
-  color: var(--color-text-secondary);
+  color: #25312c; /* fixed: the pale background does not change with the theme */
 }
 
 .badge-unverified {
@@ -2434,9 +2434,13 @@ del {
   box-shadow: var(--shadow-sm);
 }
 
+/* The paper is always white with fixed ink, so the banner uses fixed
+   light-paper warning colours rather than theme tokens (which turn dark in
+   the dark scheme). Shared by demonstration letters and phone statements. */
 .document .doc-banner {
-  background: var(--color-warning-bg);
-  border: 1px solid var(--color-warning-border);
+  background: #fbf1e4;
+  border: 1px solid #d9b26f;
+  color: #7a5222;
   padding: 8px 12px;
   font-size: var(--text-sm);
   margin-bottom: var(--space-6);
