@@ -58,7 +58,7 @@ export function formatLongDate(d: Date): string {
   });
 }
 
-function formatTime(d: Date): string {
+export function formatTime(d: Date): string {
   return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: DEMO_TIME_ZONE });
 }
 

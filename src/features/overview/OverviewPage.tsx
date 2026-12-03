@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "../../components/layout/PageHeader";
-import { DemoNote } from "../../components/layout/PageContainer";
 import { ButtonLink } from "../../components/buttons/Button";
 import { MetricDisplay } from "../../components/data-display/MetricDisplay";
 import { CaseTable } from "../../components/data-display/CaseTable";
@@ -11,11 +10,13 @@ import { ActivityTimeline } from "../../components/timeline/Timeline";
 import { RegulatorySummary } from "../../components/data-display/RegulatorySummary";
 import { EmptyState } from "../../components/feedback/EmptyState";
 import { LoadingState } from "../../components/feedback/LoadingState";
+import { CaseDataNote, PhoneIntakeStatus } from "../../components/feedback/PhoneIntakeStatus";
 import { useCases } from "../../store/CaseStore";
 import { REGULATORY_RECORDS } from "../../data/regulatory";
 import { DEMO_NOW } from "../../data/demoClock";
 import { summariseRegulatory } from "../../selectors/regulatory";
 import { selectRecentActivity } from "../../selectors/activity";
+import { caseTotalLabel, customerLabel, isPhoneCase, ORIGIN_LABELS, originCounts, placeLabel } from "../../selectors/origin";
 import { formatDateShort, formatLongDate } from "../../utils/format";
 
 type QueueFilter = "All" | "Urgent" | "Waiting";
@@ -114,7 +115,9 @@ function AttentionQueue() {
             <span>
               <b>{c.category}</b> <span className="mono nowrap">{c.id}</span>
               <small>
-                {c.jurisdiction} · {c.customerInitials} · {c.location}
+                {isPhoneCase(c)
+                  ? `${ORIGIN_LABELS.phone} · ${placeLabel(c)}`
+                  : `${c.jurisdiction} · ${customerLabel(c)} · ${c.location}`}
               </small>
             </span>
             <span className="queue-action">{c.nextAction}</span>
@@ -175,7 +178,7 @@ function RecentCases() {
   return (
     <Section
       title="Recent cases"
-      subtitle={`${filtered.length} of ${cases.length} demo cases`}
+      subtitle={`${filtered.length} of ${caseTotalLabel(cases)}`}
       action={
         <div className="menu-wrap" ref={menuRef}>
           <button
@@ -218,7 +221,7 @@ function RecentCases() {
 }
 
 export function OverviewPage() {
-  const { attentionCases, cases } = useCases();
+  const { attentionCases, cases, clockFor } = useCases();
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -230,6 +233,7 @@ export function OverviewPage() {
   const ready = attentionCases.filter((c) => c.status === "Ready").length;
   const today = formatLongDate(DEMO_NOW);
   const activity = useMemo(() => selectRecentActivity(cases, 6), [cases]);
+  const phoneCount = originCounts(cases).phone;
 
   const actions = (
     <>
@@ -266,14 +270,15 @@ export function OverviewPage() {
         actions={actions}
         size="hero"
       />
-      <DemoNote>Demonstration data. Nothing here is real or has been sent.</DemoNote>
+      <CaseDataNote phoneCount={phoneCount} />
+      <PhoneIntakeStatus phoneCount={phoneCount} />
       <Ledger />
       <div className="split">
         <AttentionQueue />
         <div className="split-side">
           <RegulatoryPanel />
           <Section title="Activity" subtitle="Latest changes across cases">
-            <ActivityTimeline items={activity} />
+            <ActivityTimeline items={activity} clock={(entry) => clockFor(entry.caseId)} />
           </Section>
         </div>
       </div>

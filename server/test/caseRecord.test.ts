@@ -3,6 +3,7 @@ import {
   toPhoneCaseProjection,
   CASE_RECORD_FIELDS_NOT_COLLECTED,
   REGULATORY_ROUTE_NOT_DETERMINED,
+  JURISDICTION_NOT_DETERMINED,
   lagosIso,
 } from "../src/intake/caseRecord.js";
 import type { StoredCase } from "../src/storage/types.js";
@@ -49,8 +50,11 @@ describe("CaseRecord projection", () => {
     expect(projection).toMatchObject({
       id: "VC-3001",
       category: "Disputed bill",
+      origin: "phone",
       location: "Lekki",
-      jurisdiction: "Lagos",
+      state: "Lagos",
+      jurisdiction: JURISDICTION_NOT_DETERMINED,
+      discoAsReported: "Eko",
       reportedSummary: "Bill doubled",
       confirmedFacts: ["Type of problem: Disputed bill", "State: Lagos"],
       status: "Active",
@@ -62,6 +66,24 @@ describe("CaseRecord projection", () => {
       { id: "e1", label: "November bill", status: "missing", hint: "Mentioned on the call; not yet received" },
     ]);
     expect(projection.activity[0]?.at).toBe("2026-12-03T00:30:00+01:00");
+  });
+
+  it("keeps the caller's state apart from the regulatory jurisdiction", () => {
+    expect(projection.state).toBe("Lagos");
+    expect(projection.jurisdiction).toBe("Not yet determined");
+    expect(projection.regulatoryRoute).toBe("Not yet determined.");
+  });
+
+  it("never includes the Call SID or other internal data", () => {
+    const json = JSON.stringify(projection);
+    expect(json).not.toContain("CA1");
+    expect(json).not.toMatch(/callSid|confirmedVersion|"fields"|confirmedAt/);
+  });
+
+  it("omits discoAsReported when the caller did not name a distribution company", () => {
+    const { discoAsReported: _omit, ...fields } = stored.fields;
+    const without = toPhoneCaseProjection({ ...stored, fields });
+    expect("discoAsReported" in without).toBe(false);
   });
 
   it("formats Lagos timestamps with a +01:00 offset", () => {

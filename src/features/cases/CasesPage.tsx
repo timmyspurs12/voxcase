@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "../../components/layout/PageHeader";
-import { DemoNote } from "../../components/layout/PageContainer";
 import { CaseTable } from "../../components/data-display/CaseTable";
 import { CaseSearch } from "../../components/forms/CaseSearch";
 import { CaseFilters, type StatusFilter } from "../../components/forms/CaseFilters";
 import { Button } from "../../components/buttons/Button";
 import { useCases } from "../../store/CaseStore";
 import { CATEGORIES, JURISDICTIONS } from "../../data/cases";
+import { CaseDataNote, PhoneIntakeStatus } from "../../components/feedback/PhoneIntakeStatus";
+import { caseSearchText, caseTotalLabel, originCounts } from "../../selectors/origin";
 
 type SortKey = "updated-desc" | "updated-asc" | "created-desc" | "created-asc" | "reference-asc" | "reference-desc";
 
@@ -45,8 +46,7 @@ export function CasesPage() {
       if (category !== "All categories" && c.category !== category) return false;
       if (jurisdiction !== "All jurisdictions" && c.jurisdiction !== jurisdiction) return false;
       if (!q) return true;
-      const haystack = `${c.id} ${c.category} ${c.jurisdiction} ${c.location} ${c.customerInitials} ${c.customerId} ${c.nextAction}`.toLowerCase();
-      return haystack.includes(q);
+      return caseSearchText(c).includes(q);
     });
 
     list = [...list].sort((a, b) => {
@@ -68,6 +68,12 @@ export function CasesPage() {
 
     return list;
   }, [cases, query, status, category, jurisdiction, sort]);
+
+  // Demonstration options first, in their existing order, then any values that
+  // only phone intake cases use.
+  const categories = useMemo(() => [...new Set([...CATEGORIES, ...cases.map((c) => c.category)])], [cases]);
+  const jurisdictions = useMemo(() => [...new Set([...JURISDICTIONS, ...cases.map((c) => c.jurisdiction)])], [cases]);
+  const phoneCount = originCounts(cases).phone;
 
   const hasFilters = query.trim() !== "" || status !== "All" || category !== "All categories" || jurisdiction !== "All jurisdictions";
 
@@ -91,7 +97,8 @@ export function CasesPage() {
         subtitle="Every case on the Lagos desk. Customer names are shortened to initials."
         breadcrumb={[{ label: "Cases" }]}
       />
-      <DemoNote>Demonstration data. Nothing here is real or has been sent.</DemoNote>
+      <CaseDataNote phoneCount={phoneCount} />
+      <PhoneIntakeStatus phoneCount={phoneCount} />
 
       <div className="filter-bar" role="search" aria-label="Filter cases">
         <div className="filter-row">
@@ -102,7 +109,7 @@ export function CasesPage() {
             </label>
             <select id="category-filter" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option>All categories</option>
-              {CATEGORIES.map((c) => (
+              {categories.map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>
@@ -111,7 +118,7 @@ export function CasesPage() {
             </label>
             <select id="jurisdiction-filter" value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)}>
               <option>All jurisdictions</option>
-              {JURISDICTIONS.map((j) => (
+              {jurisdictions.map((j) => (
                 <option key={j}>{j}</option>
               ))}
             </select>
@@ -130,7 +137,7 @@ export function CasesPage() {
         <div className="filter-row filter-row-status">
           <CaseFilters value={status} onChange={setStatus} counts={counts} total={cases.length} />
           <p className="result-count" aria-live="polite">
-            Showing {filtered.length} of {cases.length} demo cases
+            Showing {filtered.length} of {caseTotalLabel(cases)}
             {hasFilters ? (
               <>
                 {" · "}

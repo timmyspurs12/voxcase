@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { loadConfig, ConfigError } from "../src/config.js";
+import { loadConfig, ConfigError, DASHBOARD_TOKEN_MIN_LENGTH } from "../src/config.js";
 
 const complete = {
   TWILIO_ACCOUNT_SID: "AC-fake",
@@ -33,6 +33,35 @@ describe("loadConfig", () => {
   it("rejects a public domain with a scheme and invalid ports", () => {
     expect(() => loadConfig({ ...complete, TWILIO_VOICE_PUBLIC_DOMAIN: "https://x.test" })).toThrow(/without a scheme/);
     expect(() => loadConfig({ ...complete, PORT: "abc" })).toThrow(/PORT/);
+  });
+
+  it("leaves the dashboard API disabled when DASHBOARD_TOKEN is unset or blank", () => {
+    expect(loadConfig(complete).dashboardToken).toBeNull();
+    expect(loadConfig({ ...complete, DASHBOARD_TOKEN: "   " }).dashboardToken).toBeNull();
+  });
+
+  it("accepts a dashboard token of at least 32 printable characters", () => {
+    const token = "a".repeat(31) + "Z";
+    expect(loadConfig({ ...complete, DASHBOARD_TOKEN: token }).dashboardToken).toBe(token);
+    expect(DASHBOARD_TOKEN_MIN_LENGTH).toBe(32);
+  });
+
+  it("rejects a short or malformed dashboard token without echoing it", () => {
+    const short = "short-dashboard-token-value";
+    let error: unknown;
+    try {
+      loadConfig({ ...complete, DASHBOARD_TOKEN: short });
+    } catch (caught) {
+      error = caught;
+    }
+    expect(error).toBeInstanceOf(ConfigError);
+    expect((error as ConfigError).problems).toEqual(["DASHBOARD_TOKEN must be at least 32 characters"]);
+    expect((error as Error).message).not.toContain(short);
+
+    const spaced = "a token with spaces that is long enough to pass";
+    expect(() => loadConfig({ ...complete, DASHBOARD_TOKEN: spaced })).toThrow(/printable ASCII characters without spaces/);
+    expect(() => loadConfig({ ...complete, DASHBOARD_TOKEN: spaced })).not.toThrow(new RegExp(spaced));
+    expect(() => loadConfig({ ...complete, DASHBOARD_TOKEN: `${"é".repeat(32)}` })).toThrow(/printable ASCII/);
   });
 
   it("has no setting that could disable signature validation", () => {

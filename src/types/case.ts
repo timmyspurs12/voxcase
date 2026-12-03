@@ -2,6 +2,13 @@ export type CaseStatus = "Active" | "Awaiting" | "Ready" | "Documented";
 export type Priority = "High" | "Normal" | "Low";
 
 /**
+ * Where a case came from.
+ * - demo:  demonstration data bundled with the frontend (the default when absent).
+ * - phone: a phone intake the caller confirmed, loaded from the VoxCase server.
+ */
+export type CaseOrigin = "demo" | "phone";
+
+/**
  * Where a piece of information came from. This is the single vocabulary used
  * by timelines, fact lists and the voice intake panel, so the same label is
  * never rendered twice or worded differently on different screens.
@@ -66,13 +73,26 @@ export interface ActivityEntry {
 
 export interface CaseRecord {
   id: string;
+  /** Absent for demonstration cases. Use isPhoneCase() rather than reading this directly. */
+  origin?: CaseOrigin;
   category: string;
-  customerInitials: string;
-  customerId: string;
+  /** Not collected by phone intake; absent rather than invented. */
+  customerInitials?: string;
+  /** Not collected by phone intake; absent rather than invented. */
+  customerId?: string;
   location: string;
+  /**
+   * The state the customer confirmed (phone intake). It is NOT a regulatory
+   * jurisdiction and must never be used to look up a regulator.
+   */
+  state?: string;
+  /** Regulatory jurisdiction. "Not yet determined" for phone cases. */
   jurisdiction: string;
+  /** The distribution company exactly as the customer named it. Not verified. */
+  discoAsReported?: string;
   status: CaseStatus;
-  priority: Priority;
+  /** Not collected by phone intake; absent rather than invented. */
+  priority?: Priority;
   created: string; // ISO date
   updated: string; // ISO date
   nextAction: string;

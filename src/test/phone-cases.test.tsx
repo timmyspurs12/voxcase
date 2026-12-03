@@ -1,0 +1,302 @@
+/**
+ * Phone intake cases in the dashboard. fetch is mocked with TEST FIXTURES that
+ * imitate the server's GET /api/cases; no server, Twilio or network is used.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderApp } from "./renderApp";
+import { jsonResponse, mockFetch, phoneCaseJson, TEST_TOKEN } from "./phoneCaseFixtures";
+
+const main = () => screen.getByRole("main");
+/** A real-clock "now" after the demo date, so demo and real clocks differ. */
+const REAL_NOW = () => new Date("2026-12-05T12:00:00+01:00");
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+});
+
+async function connect(user: ReturnType<typeof userEvent.setup>, token = TEST_TOKEN) {
+  await user.type(within(main()).getByLabelText("Dashboard token"), token);
+  await user.click(within(main()).getByRole("button", { name: "Connect" }));
+}
+
+/** Render Settings, connect with the test token, and wait for phone cases to load. */
+async function renderConnected(body: unknown = { cases: [phoneCaseJson()] }) {
+  const fetchSpy = mockFetch(async () => jsonResponse(body));
+  const user = userEvent.setup();
+  const view = renderApp("/settings", { now: REAL_NOW });
+  await connect(user);
+  await within(main()).findByText(/phone intake cases? loaded/);
+  return { ...view, user, fetchSpy };
+}
+
+async function go(router: ReturnType<typeof renderApp>["router"], path: string) {
+  await act(async () => {
+    await router.navigate(path);
+  });
+}
+
+describe("without a dashboard token", () => {
+  it("never calls the API and leaves the demonstration unchanged", async () => {
+    const fetchSpy = mockFetch(async () => jsonResponse({ cases: [] }));
+    const { router } = renderApp("/cases");
+    expect(within(main()).getByText(/^Showing 10 of 10 demo cases/)).toBeTruthy();
+    expect(within(main()).getByText("Demonstration data. Nothing here is real or has been sent.")).toBeTruthy();
+    expect(within(main()).queryByText(/phone intake/i)).toBeNull();
+    await go(router, "/");
+    await go(router, "/settings");
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("an unknown or phone reference gets a neutral not-found message with a way to connect", () => {
+    mockFetch(async () => jsonResponse({ cases: [] }));
+    renderApp("/cases/VC-3001");
+    expect(within(main()).getByText("No case has the reference VC-3001.")).toBeTruthy();
+    expect(within(main()).getByRole("link", { name: "connect to the VoxCase server" })).toBeTruthy();
+    expect(within(main()).queryByText(/demonstration case has the reference/)).toBeNull();
+  });
+});
+
+describe("connecting with a dashboard token", () => {
+  it("sends the token only in the Authorization header and keeps it out of storage, cookies and the URL", async () => {
+    const { fetchSpy, router } = await renderConnected();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(url).toBe("/api/cases");
+    expect(new Headers(init?.headers).get("Authorization")).toBe(`Bearer ${TEST_TOKEN}`);
+
+    expect(localStorage.length).toBe(0);
+    expect(sessionStorage.length).toBe(0);
+    expect(document.cookie).toBe("");
+    expect(window.location.href).not.toContain(TEST_TOKEN);
+    expect(JSON.stringify(router.state.location)).not.toContain(TEST_TOKEN);
+    // The input is cleared and replaced by the connected state.
+    expect(within(main()).queryByLabelText("Dashboard token")).toBeNull();
+    expect(document.body.innerHTML).not.toContain(TEST_TOKEN);
+  });
+
+  it("shows a loading state until the cases arrive", async () => {
+    let resolve: (r: Response) => void = () => {};
+    mockFetch(() => new Promise<Response>((r) => (resolve = r)));
+    const user = userEvent.setup();
+    const { router } = renderApp("/settings", { now: REAL_NOW });
+    await connect(user);
+    expect(within(main()).getByText("Loading phone intake cases…")).toBeTruthy();
+
+    // Direct navigation to a phone case while loading does not claim it does not exist.
+    await go(router, "/cases/VC-3001");
+    expect(within(main()).getByRole("heading", { level: 1, name: "Loading case…" })).toBeTruthy();
+    expect(within(main()).queryByText(/No case has the reference/)).toBeNull();
+
+    await act(async () => resolve(jsonResponse({ cases: [phoneCaseJson()] })));
+    expect(await within(main()).findByRole("heading", { level: 1, name: "Disputed bill" })).toBeTruthy();
+  });
+
+  it("lists phone cases with neutral counts, an origin label and no invented values", async () => {
+    const { router } = await renderConnected();
+    await go(router, "/cases");
+    expect(within(main()).getByText(/^Showing 11 of 11 cases \(1 phone intake, 10 demonstration\)/)).toBeTruthy();
+    expect(within(main()).queryByText("Demonstration data. Nothing here is real or has been sent.")).toBeNull();
+    expect(within(main()).getByText(/Phone intake cases come from the VoxCase intake server/)).toBeTruthy();
+
+    const row = within(main()).getByRole("link", { name: "VC-3001" }).closest("tr")!;
+    expect(within(row).getByText("Phone intake · Lekki, Lagos")).toBeTruthy();
+    expect(within(row).getByText("Not yet determined")).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/\bundefined\b|\bnull\b|NaN/);
+  });
+
+  it("search never matches the word \"undefined\" and finds the distribution company as reported", async () => {
+    const { router, user } = await renderConnected();
+    await go(router, "/cases");
+    const search = within(main()).getByRole("searchbox");
+    await user.type(search, "undefined");
+    expect(within(main()).getByText(/^Showing 0 of 11 cases/)).toBeTruthy();
+    await user.clear(search);
+    await user.type(search, "eko");
+    expect(within(main()).getByText(/^Showing 1 of 11 cases/)).toBeTruthy();
+  });
+
+  it("the phone case detail separates state from jurisdiction and attaches no demo regulatory record", async () => {
+    const { router } = await renderConnected();
+    await go(router, "/cases/VC-3001");
+    const page = main();
+    const meta = (label: string) => within(page).getByText(label, { selector: "dt" }).nextElementSibling!.textContent;
+
+    expect(meta("Customer")).toBe("Not collected");
+    expect(meta("Priority")).toBe("Not set");
+    expect(meta("Location")).toBe("Lekki, Lagos");
+    expect(meta("State")).toMatch(/^Lagos/);
+    expect(meta("Regulatory jurisdiction")).toBe("Not yet determined");
+    expect(meta("Distribution company, as named by the caller")).toMatch(/^Eko/);
+
+    expect(within(page).getByText("Nothing in this case has been independently verified.")).toBeTruthy();
+    expect(within(page).getByText("Not determined")).toBeTruthy();
+    expect(within(page).getByText(/state the caller gave is not used to look up a regulatory record/)).toBeTruthy();
+    // No demonstration regulator, confidence badge or check date for Lagos.
+    expect(within(page).queryByText(/State regulator \(demo\)/)).toBeNull();
+    expect(within(page).queryByText(/Last checked/)).toBeNull();
+    expect(within(page).queryByText(/demonstration data has no regulatory record/)).toBeNull();
+    expect(document.body.textContent).not.toMatch(/\bundefined\b/);
+  });
+
+  it("never attaches a demo regulatory record, even if a phone case's jurisdiction matches a demo state", async () => {
+    const { router } = await renderConnected({ cases: [phoneCaseJson({ jurisdiction: "Lagos" })] });
+    await go(router, "/cases/VC-3001");
+    expect(within(main()).getByText("Not determined")).toBeTruthy();
+    expect(within(main()).queryByText(/State regulator \(demo\)/)).toBeNull();
+    expect(within(main()).queryByText(/Last checked/)).toBeNull();
+  });
+
+  it("phone case history uses the real clock; demonstration activity keeps the demo clock", async () => {
+    const { router } = await renderConnected();
+    await go(router, "/cases/VC-3001");
+    const history = within(main()).getByRole("list", { name: "Case history" });
+    expect(within(history).getByText("Today, 10:40")).toBeTruthy();
+
+    await go(router, "/");
+    const feed = await within(main()).findByRole("list", { name: "Recent activity" }, { timeout: 3000 });
+    const times = within(feed).getAllByText((_, el) => el?.tagName === "TIME");
+    for (const t of times) {
+      const iso = t.getAttribute("datetime")!;
+      const isPhone = t.closest("li")!.textContent!.includes("VC-3001");
+      // Real clock is 5 Dec for the phone entry; the demo clock is 2 Dec for everything else.
+      expect(t.textContent!.startsWith("Today"), iso).toBe(isPhone ? iso.startsWith("2026-12-05") : iso.startsWith("2026-12-02"));
+    }
+  });
+});
+
+describe("phone cases are read-only", () => {
+  it("disables status and evidence controls and explains why", async () => {
+    const { router } = await renderConnected();
+    await go(router, "/cases/VC-3001");
+    const page = main();
+    expect(within(page).getByText(/This phone intake case is read-only\. Status changes and evidence updates are not available yet because changes to phone cases are not saved\./)).toBeTruthy();
+    const markReady = within(page).getByRole("button", { name: "Mark ready for review" }) as HTMLButtonElement;
+    expect(markReady.disabled).toBe(true);
+    expect(markReady.getAttribute("aria-describedby")).toBe("phone-read-only");
+    const checkbox = within(page).getByRole("checkbox") as HTMLInputElement;
+    expect(checkbox.disabled).toBe(true);
+    expect(within(page).queryByRole("link", { name: "Preview letter" })).toBeNull();
+  });
+
+  it("the case list menu offers no status change for phone cases but still does for demo cases", async () => {
+    const { router, user } = await renderConnected();
+    await go(router, "/cases");
+    await user.click(within(main()).getByRole("button", { name: "Actions for VC-3001" }));
+    const phoneMenu = within(main()).getByRole("menu", { name: "Actions for VC-3001" });
+    const disabled = within(phoneMenu).getByRole("menuitem", { name: /Mark ready: not available for phone cases/ }) as HTMLButtonElement;
+    expect(disabled.disabled).toBe(true);
+    expect(within(phoneMenu).queryByRole("menuitem", { name: "Mark ready for review" })).toBeNull();
+
+    await user.keyboard("{Escape}");
+    await user.click(within(main()).getByRole("button", { name: "Actions for VC-2041" }));
+    const demoMenu = within(main()).getByRole("menu", { name: "Actions for VC-2041" });
+    const items = within(demoMenu).getAllByRole("menuitem").map((b) => b.textContent);
+    expect(items).toContain("Open case");
+  });
+
+  it("Documents and Consumer Status do not present letters or consumer pages for phone cases", async () => {
+    const { router } = await renderConnected();
+    await go(router, "/documents?case=VC-3001");
+    expect(within(main()).getByText(/Complaint letters are not available for phone intake cases yet/)).toBeTruthy();
+    expect(within(main()).queryByRole("article")).toBeNull();
+    expect(within(main()).queryByRole("button", { name: "Download" })).toBeNull();
+    const options = within(main()).getAllByRole("option") as HTMLOptionElement[];
+    const phoneOptions = options.filter((o) => o.value === "VC-3001");
+    expect(phoneOptions).toHaveLength(1);
+    expect(phoneOptions[0].disabled).toBe(true);
+
+    await go(router, "/status?case=VC-3001");
+    expect(within(main()).getByText(/The consumer view is not available for phone intake cases yet/)).toBeTruthy();
+    expect(screen.queryByTestId("consumer-status")).toBeNull();
+  });
+});
+
+describe("errors keep the demonstration visible", () => {
+  it("a rejected token shows an error, forgets the token and keeps demo cases", async () => {
+    mockFetch(async () => jsonResponse({ error: "Unauthorized" }, 401));
+    const user = userEvent.setup();
+    const { router } = renderApp("/settings");
+    await connect(user, "wrong-token-value-that-is-long-enough");
+    expect(await within(main()).findByText("The dashboard token was not accepted.")).toBeTruthy();
+    // The form is back: the token was forgotten.
+    expect(within(main()).getByLabelText("Dashboard token")).toBeTruthy();
+    await go(router, "/cases");
+    expect(within(main()).getByText(/^Showing 10 of 10 demo cases/)).toBeTruthy();
+    expect(within(main()).getByRole("link", { name: "Enter the dashboard token in Settings" })).toBeTruthy();
+  });
+
+  it("a network failure offers a retry that recovers", async () => {
+    let fail = true;
+    const fetchSpy = mockFetch(async () => {
+      if (fail) throw new TypeError("Failed to fetch");
+      return jsonResponse({ cases: [phoneCaseJson()] });
+    });
+    const user = userEvent.setup();
+    const { router } = renderApp("/settings");
+    await connect(user);
+    expect(await within(main()).findByText("Could not reach the VoxCase server.")).toBeTruthy();
+    await go(router, "/cases");
+    expect(within(main()).getByText(/^Showing 10 of 10 demo cases/)).toBeTruthy();
+    fail = false;
+    await user.click(within(main()).getByRole("button", { name: "Try again" }));
+    expect(await within(main()).findByText(/^Showing 11 of 11 cases/)).toBeTruthy();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("a malformed response is reported and shows no phone cases", async () => {
+    mockFetch(async () => new Response("<html>", { status: 200, headers: { "content-type": "application/json" } }));
+    const user = userEvent.setup();
+    const { router } = renderApp("/settings");
+    await connect(user);
+    expect(await within(main()).findByText("The VoxCase server sent a response that could not be read.")).toBeTruthy();
+    await go(router, "/cases");
+    expect(within(main()).getByText(/^Showing 10 of 10 demo cases/)).toBeTruthy();
+  });
+
+  it("invalid records are dropped and counted, valid ones are shown", async () => {
+    const { router } = await renderConnected({
+      cases: [
+        phoneCaseJson(),
+        phoneCaseJson({ id: "VC-3002", verifiedFacts: ["Meter tested"] }),
+        phoneCaseJson({ id: "VC-3003", origin: "demo" }),
+      ],
+    });
+    expect(within(main()).getByText(/2 records were not shown/)).toBeTruthy();
+    await go(router, "/cases");
+    expect(within(main()).getByRole("link", { name: "VC-3001" })).toBeTruthy();
+    expect(within(main()).queryByRole("link", { name: "VC-3002" })).toBeNull();
+    expect(within(main()).queryByRole("link", { name: "VC-3003" })).toBeNull();
+  });
+
+  it("a phone case cannot overwrite a demonstration case with the same reference", async () => {
+    const { router } = await renderConnected({
+      cases: [phoneCaseJson({ id: "VC-2041" }), phoneCaseJson({ id: "VC-3001" }), phoneCaseJson({ id: "VC-3001" })],
+    });
+    expect(within(main()).getByText(/already used by a demonstration case or repeated: VC-2041, VC-3001/)).toBeTruthy();
+    await go(router, "/cases");
+    expect(within(main()).getByText(/^Showing 11 of 11 cases \(1 phone intake, 10 demonstration\)/)).toBeTruthy();
+    await go(router, "/cases/VC-2041");
+    // Still the demonstration case: it has customer details and is not read-only.
+    expect(within(main()).queryByText(/This phone intake case is read-only/)).toBeNull();
+    const customer = within(main()).getByText("Customer", { selector: "dt" }).nextElementSibling!.textContent;
+    expect(customer).not.toBe("Not collected");
+  });
+});
+
+describe("refresh and disconnect", () => {
+  it("refresh fetches again; disconnect removes phone cases", async () => {
+    const { fetchSpy, user, router } = await renderConnected();
+    await user.click(within(main()).getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    await within(main()).findByText(/1 phone intake case loaded/);
+    await user.click(within(main()).getByRole("button", { name: "Disconnect" }));
+    expect(within(main()).getByLabelText("Dashboard token")).toBeTruthy();
+    await go(router, "/cases");
+    expect(within(main()).getByText(/^Showing 10 of 10 demo cases/)).toBeTruthy();
+    expect(within(main()).queryByRole("link", { name: "VC-3001" })).toBeNull();
+  });
+});

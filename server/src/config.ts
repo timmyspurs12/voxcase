@@ -1,9 +1,15 @@
 /**
  * Server configuration loaded from environment variables.
  *
- * Every value is required except HOST, PORT and LOG_LEVEL. There is no option
- * to skip Twilio signature validation: the SDK validates every webhook and
- * WebSocket handshake with TWILIO_AUTH_TOKEN, and this server adds no bypass.
+ * Every value is required except HOST, PORT, LOG_LEVEL and DASHBOARD_TOKEN.
+ * There is no option to skip Twilio signature validation: the SDK validates
+ * every webhook and WebSocket handshake with TWILIO_AUTH_TOKEN, and this server
+ * adds no bypass.
+ *
+ * DASHBOARD_TOKEN enables the read-only dashboard API (GET /api/cases). When it
+ * is unset the API is not registered at all. When it is set it must be at least
+ * DASHBOARD_TOKEN_MIN_LENGTH printable, non-space ASCII characters; a shorter or
+ * malformed value is a configuration error rather than a silently weak token.
  */
 
 export interface TwilioSettings {
@@ -21,7 +27,12 @@ export interface ServerConfig {
   host: string;
   port: number;
   logLevel: string;
+  /** Bearer token for the dashboard API, or null when the API is disabled. */
+  dashboardToken: string | null;
 }
+
+export const DASHBOARD_TOKEN_MIN_LENGTH = 32;
+const DASHBOARD_TOKEN_PATTERN = /^[\x21-\x7E]+$/;
 
 const REQUIRED = [
   "TWILIO_ACCOUNT_SID",
@@ -66,6 +77,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     problems.push("TWILIO_VOICE_PUBLIC_DOMAIN must be a host name without a scheme");
   }
 
+  const dashboardToken = read("DASHBOARD_TOKEN");
+  if (dashboardToken !== "") {
+    if (dashboardToken.length < DASHBOARD_TOKEN_MIN_LENGTH) {
+      problems.push(`DASHBOARD_TOKEN must be at least ${DASHBOARD_TOKEN_MIN_LENGTH} characters`);
+    } else if (!DASHBOARD_TOKEN_PATTERN.test(dashboardToken)) {
+      problems.push("DASHBOARD_TOKEN must contain only printable ASCII characters without spaces");
+    }
+  }
+
   if (problems.length > 0) throw new ConfigError(problems);
 
   return {
@@ -80,5 +100,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     host: read("HOST") || "0.0.0.0",
     port,
     logLevel,
+    dashboardToken: dashboardToken === "" ? null : dashboardToken,
   };
 }
