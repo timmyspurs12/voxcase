@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { EmptyState } from "../../components/feedback/EmptyState";
 import { Button } from "../../components/buttons/Button";
@@ -104,13 +104,15 @@ function PhoneIntakeConnection() {
  *
  * Offered only while connected and the server reports status changes as
  * enabled. The typed value goes straight to the case store, which keeps it in
- * a separate in-memory ref: never React state after submitting, never
- * storage, never sent with GET /api/cases. When the server has no review
+ * a separate in-memory ref. The input is uncontrolled and read through a
+ * ref, so the token is never React state (only whether the field is empty
+ * is); it is never storage and never sent with GET /api/cases. When the server has no review
  * token, this explains that only a server change can enable status changes.
  */
 function CaseReviewToken() {
   const { phone, phoneReview, setReviewToken, forgetReviewToken } = useCases();
-  const [token, setToken] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [hasInput, setHasInput] = useState(false);
 
   if (phone.statusChanges !== "enabled") {
     const blocker = statusChangeBlocker(phoneReview);
@@ -123,9 +125,11 @@ function CaseReviewToken() {
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (token.trim() === "") return;
-    setReviewToken(token);
-    setToken("");
+    const input = inputRef.current;
+    if (!input || input.value.trim() === "") return;
+    setReviewToken(input.value);
+    input.value = "";
+    setHasInput(false);
   }
 
   const blocker = statusChangeBlocker(phoneReview);
@@ -154,10 +158,11 @@ function CaseReviewToken() {
             autoComplete="off"
             spellCheck={false}
             aria-describedby="case-review-note"
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
+            ref={inputRef}
+            defaultValue=""
+            onChange={(e) => setHasInput(e.target.value.trim() !== "")}
           />
-          <Button type="submit" disabled={token.trim() === ""}>
+          <Button type="submit" disabled={!hasInput}>
             Use review token
           </Button>
         </form>
