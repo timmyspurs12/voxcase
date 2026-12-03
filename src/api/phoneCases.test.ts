@@ -74,9 +74,12 @@ describe("parsePhoneCase", () => {
     }
   });
 
-  it("rejects a phone case that is not Active", () => {
-    for (const status of ["Awaiting", "Ready", "Documented"]) {
-      expect(parsePhoneCase(phoneCaseJson({ status })), status).toBeNull();
+  it("accepts the four case statuses and nothing else", () => {
+    for (const status of ["Active", "Awaiting", "Ready", "Documented"]) {
+      expect(parsePhoneCase(phoneCaseJson({ status }))?.status, status).toBe(status);
+    }
+    for (const status of ["Closed", "active", "", null, 1]) {
+      expect(parsePhoneCase(phoneCaseJson({ status })), String(status)).toBeNull();
     }
   });
 
@@ -188,5 +191,86 @@ describe("fetchPhoneCases", () => {
       throw new TypeError("Failed to fetch");
     });
     expect(await fetchPhoneCases(TEST_TOKEN)).toEqual({ ok: false, error: "network" });
+  });
+});
+
+describe("review metadata", () => {
+  const meta = (review: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+    review,
+    statementVersion: 1,
+    statusChanges: "enabled",
+    ...extra,
+  });
+
+  it("reads review positions, the server's statement version and availability, kept beside the cases", () => {
+    const parsed = parsePhoneCasesResponse({
+      cases: [phoneCaseJson(), phoneCaseJson({ id: "VC-3002", status: "Ready" })],
+      ...meta({ "VC-3001": { revision: 0, reviewedStatementVersion: null }, "VC-3002": { revision: 1, reviewedStatementVersion: 1 } }),
+    });
+    expect(parsed).toEqual({
+      cases: [expect.objectContaining({ id: "VC-3001", status: "Active" }), expect.objectContaining({ id: "VC-3002", status: "Ready" })],
+      rejected: 0,
+      review: { "VC-3001": { revision: 0, reviewedStatementVersion: null }, "VC-3002": { revision: 1, reviewedStatementVersion: 1 } },
+      statementVersion: 1,
+      statusChanges: "enabled",
+    });
+    // Nothing from the metadata is put on the CaseRecord.
+    for (const c of parsed!.cases) {
+      expect(Object.keys(c)).not.toContain("revision");
+      expect(Object.keys(c)).not.toContain("reviewedStatementVersion");
+    }
+  });
+
+  it("treats an older server ({ cases } only) as unsupported and shows only Active cases", () => {
+    expect(parsePhoneCasesResponse({ cases: [phoneCaseJson(), phoneCaseJson({ id: "VC-3002", status: "Ready" })] })).toEqual({
+      cases: [expect.objectContaining({ id: "VC-3001" })],
+      rejected: 1,
+      review: {},
+      statementVersion: null,
+      statusChanges: "unsupported",
+    });
+  });
+
+  it("refuses incomplete or invalid metadata as a whole", () => {
+    const cases = [phoneCaseJson()];
+    const ok = { "VC-3001": { revision: 0, reviewedStatementVersion: null } };
+    for (const body of [
+      { cases, review: ok },
+      { cases, ...meta(ok, { statementVersion: 0 }) },
+      { cases, ...meta(ok, { statementVersion: "1" }) },
+      { cases, ...meta(ok, { statusChanges: "on" }) },
+      { cases, ...meta(ok, { statusChanges: undefined }) },
+      { cases, ...meta(ok, { review: [] }) },
+    ]) {
+      expect(parsePhoneCasesResponse(body), JSON.stringify(body)).toBeNull();
+    }
+  });
+
+  it("drops a case whose review entry is missing, malformed or inconsistent with its status", () => {
+    const run = (status: string, entry: unknown) =>
+      parsePhoneCasesResponse({ cases: [phoneCaseJson({ status })], ...meta(entry === undefined ? {} : { "VC-3001": entry }) });
+    for (const [status, entry] of [
+      ["Active", undefined],
+      ["Active", { revision: -1, reviewedStatementVersion: null }],
+      ["Active", { revision: 1.5, reviewedStatementVersion: null }],
+      ["Active", { revision: 0, reviewedStatementVersion: 0 }],
+      ["Ready", { revision: 1, reviewedStatementVersion: null }],
+      ["Awaiting", { revision: 0, reviewedStatementVersion: null }],
+      ["Documented", { revision: 0, reviewedStatementVersion: null }],
+    ] as const) {
+      expect(run(status, entry), `${status} ${JSON.stringify(entry)}`).toMatchObject({ cases: [], rejected: 1 });
+    }
+    expect(run("Awaiting", { revision: 1, reviewedStatementVersion: null })).toMatchObject({ rejected: 0 });
+    // An inherited property is not a review entry.
+    expect(parsePhoneCasesResponse({ cases: [phoneCaseJson({ id: "VC-3001" })], ...meta(Object.create({ "VC-3001": { revision: 0, reviewedStatementVersion: null } })) })).toMatchObject({ rejected: 1 });
+  });
+
+  it("a phone case in any status still never carries verified facts, received evidence or a route", () => {
+    for (const status of ["Active", "Awaiting", "Ready", "Documented"]) {
+      expect(parsePhoneCase(phoneCaseJson({ status, verifiedFacts: ["Meter read"] })), status).toBeNull();
+      expect(parsePhoneCase(phoneCaseJson({ status, evidence: [{ id: "e", label: "Bill", status: "received" }] })), status).toBeNull();
+      expect(parsePhoneCase(phoneCaseJson({ status, regulatoryRoute: "NERC Forum" })), status).toBeNull();
+      expect(parsePhoneCase(phoneCaseJson({ status, jurisdiction: "Lagos" })), status).toBeNull();
+    }
   });
 });

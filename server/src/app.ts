@@ -11,6 +11,8 @@
  *   GET  /health                        liveness, no data
  *   GET  /api/cases                     read-only dashboard API, only when DASHBOARD_TOKEN
  *                                       is configured (Bearer token required; see api/cases.ts)
+ *   POST /api/cases/:id/status          phone case status change, only when CASE_REVIEW_TOKEN
+ *                                       is also configured (its own Bearer token; see api/cases.ts)
  *
  * Signature validation is performed by the SDK for every Twilio route and
  * cannot be turned off from this server. Nothing here calls the Twilio REST
@@ -23,7 +25,7 @@ import { assertTelemetryDisabled } from "./telemetry.js";
 import type { ServerConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import type { ConversationEngine } from "./engine/types.js";
-import type { CallOutcomeRepository, CaseRepository } from "./storage/types.js";
+import type { CallOutcomeRepository, CaseRepository, CaseReviewRepository } from "./storage/types.js";
 import { IntakeController, WELCOME_GREETING } from "./intake/controller.js";
 import { registerCaseApi } from "./api/cases.js";
 
@@ -31,10 +33,12 @@ export interface VoxcaseAppOptions {
   config: ServerConfig;
   logger: Logger;
   engine: ConversationEngine;
-  cases: CaseRepository;
+  cases: CaseRepository & CaseReviewRepository;
   outcomes: CallOutcomeRepository;
   now?: () => Date;
   engineTimeoutMs?: number;
+  /** Tests only: the statement version this server supports (default PHONE_STATEMENT_VERSION). */
+  supportedStatementVersion?: number;
 }
 
 export interface VoxcaseApp {
@@ -143,9 +147,20 @@ export async function createVoxcaseApp(options: VoxcaseAppOptions): Promise<Voxc
 
   fastify.get("/health", async () => ({ status: "ok" }));
 
-  // The dashboard API exists only when a dashboard token is configured.
+  // The dashboard API exists only when a dashboard token is configured; the
+  // status change route only when a (different) case review token is too.
   if (config.dashboardToken !== null) {
-    registerCaseApi(fastify, { token: config.dashboardToken, cases: options.cases, logger });
+    registerCaseApi(fastify, {
+      token: config.dashboardToken,
+      reviewToken: config.caseReviewToken,
+      cases: options.cases,
+      logger,
+      ...(options.now ? { now: options.now } : {}),
+      ...(options.supportedStatementVersion !== undefined ? { supportedStatementVersion: options.supportedStatementVersion } : {}),
+    });
+  } else if (config.caseReviewToken !== null) {
+    // loadConfig refuses this combination; a hand-built config must too.
+    throw new Error("CASE_REVIEW_TOKEN requires DASHBOARD_TOKEN.");
   }
 
   // Never expose exception messages: TAC's /twiml catch block would otherwise

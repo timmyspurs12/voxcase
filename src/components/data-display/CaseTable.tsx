@@ -7,6 +7,7 @@ import { formatDateShort } from "../../utils/format";
 import { customerLabel, isPhoneCase, ORIGIN_LABELS, placeLabel } from "../../selectors/origin";
 import { Icon } from "../icons";
 import { CaseStatusBadge } from "./CaseStatusBadge";
+import { useStatusLabel } from "../../hooks/useStatusLabel";
 import { EmptyState } from "../feedback/EmptyState";
 
 function CaseActions({ caseRecord }: { caseRecord: CaseRecord }) {
@@ -76,7 +77,7 @@ function CaseActions({ caseRecord }: { caseRecord: CaseRecord }) {
         </button>
         {isPhoneCase(caseRecord) ? (
           <button type="button" role="menuitem" disabled aria-disabled="true">
-            Mark ready: not available for phone cases
+            Status changes: open the case to record one
           </button>
         ) : caseRecord.status !== "Ready" && caseRecord.status !== "Documented" ? (
           <button type="button" role="menuitem" onClick={markReady}>
@@ -95,6 +96,7 @@ function CaseActions({ caseRecord }: { caseRecord: CaseRecord }) {
  */
 export function CaseRow({ caseRecord }: { caseRecord: CaseRecord }) {
   const navigate = useNavigate();
+  const statusLabel = useStatusLabel();
 
   return (
     <tr
@@ -130,7 +132,7 @@ export function CaseRow({ caseRecord }: { caseRecord: CaseRecord }) {
         <small>Opened {formatDateShort(caseRecord.created)}</small>
       </td>
       <td className="cell-status">
-        <CaseStatusBadge status={caseRecord.status} />
+        <CaseStatusBadge status={caseRecord.status} label={statusLabel(caseRecord)} />
       </td>
       <td className="cell-next" data-label="Next action">
         {caseRecord.nextAction}

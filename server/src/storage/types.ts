@@ -12,6 +12,7 @@
  */
 import type { FieldKey } from "../intake/fields.js";
 import type { IntakeState, TerminalState, FailureReason } from "../intake/machine.js";
+import type { CaseReviewState, StatusChangeInput, StatusChangeResult } from "../review/transitions.js";
 
 export interface ConfirmedField {
   readonly value: string;
@@ -75,4 +76,23 @@ export interface RecordOutcomeResult {
 export interface CallOutcomeRepository {
   recordOutcome(outcome: CallOutcome): Promise<RecordOutcomeResult>;
   getOutcome(callSid: string): Promise<CallOutcome | undefined>;
+}
+
+/** Cases with their review state, read together so they are consistent. */
+export interface DashboardSnapshot {
+  readonly cases: StoredCase[];
+  /** Keyed by case reference. Every listed case has an entry. */
+  readonly review: ReadonlyMap<string, CaseReviewState>;
+  /** Highest statement version recorded for any case, or null when none. */
+  readonly maxStatementVersion: number | null;
+}
+
+/**
+ * Phone case review (status changes). Events are append-only: a change is a
+ * new event, never an edit. Each change is decided and inserted in one
+ * transaction (see review/transitions.ts for the order of checks).
+ */
+export interface CaseReviewRepository {
+  dashboardSnapshot(): Promise<DashboardSnapshot>;
+  recordStatusChange(input: StatusChangeInput): Promise<StatusChangeResult>;
 }

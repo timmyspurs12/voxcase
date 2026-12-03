@@ -2,13 +2,44 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Button } from "../../components/buttons/Button";
-import { ErrorState } from "../../components/feedback/ErrorState";
+import { ErrorState, WarningState } from "../../components/feedback/ErrorState";
 import { customerLabel, isPhoneCase, ORIGIN_LABELS } from "../../selectors/origin";
 import { useCases } from "../../store/CaseStore";
 import { useToast } from "../../hooks/useToast";
 import { downloadText } from "../../utils/format";
 import { buildPhoneStatement, phoneStatementToText } from "./phoneStatement";
 import { PhoneStatementDocument } from "./PhoneStatementDocument";
+import { PHONE_STATEMENT_VERSION } from "./phoneStatementVersion";
+import { readyReviewState, statusChangeBlocker, type PhoneReviewContext } from "../../selectors/phoneStatus";
+import type { CaseRecord } from "../../types/case";
+
+/**
+ * What the review records say about the draft on screen. The statement shown
+ * is always built by this dashboard (statement version F); it is never a copy
+ * of what was reviewed or of anything the caller sent.
+ */
+function phoneStatementReviewNote(caseRecord: CaseRecord, ctx: PhoneReviewContext): string {
+  const F = PHONE_STATEMENT_VERSION;
+  const S = ctx.statementVersion;
+  const reviewed = ctx.review[caseRecord.id]?.reviewedStatementVersion ?? null;
+  switch (caseRecord.status) {
+    case "Active":
+      return `Not yet reviewed by a case officer. This is statement version ${F}.`;
+    case "Awaiting":
+      return `Waiting for the caller. Any earlier review is in the case history; the draft must be reviewed again before it is ready for the caller. This is statement version ${F}.`;
+    case "Documented":
+      return `The caller reports sending a draft themselves; VoxCase did not send it. The case history records which statement version was reviewed. What is shown here is statement version ${F}, built now, and may differ from what the caller sent.`;
+    case "Ready":
+      switch (readyReviewState(ctx, caseRecord.id)) {
+        case "current":
+          return `Reviewed by a case officer against statement version ${reviewed}, the version shown here. The caller decides whether to send it.`;
+        case "outdated":
+          return `Re-review needed: the draft was reviewed against statement version ${reviewed}, but the statement shown here is version ${F} (the server uses version ${S}). Do not rely on the earlier review for this text.`;
+        case "unconfirmed":
+          return `Review version unconfirmed: the draft was reviewed against statement version ${reviewed ?? "unknown"}, and this page shows version ${F}. ${statusChangeBlocker(ctx) ?? ""}`.trim();
+      }
+  }
+}
 
 function buildLetter(caseId: string, category: string, jurisdiction: string, customerInitials: string, location: string): string {
   return [
@@ -37,7 +68,7 @@ function buildLetter(caseId: string, category: string, jurisdiction: string, cus
 }
 
 export function DocumentsPage() {
-  const { cases, getCase } = useCases();
+  const { cases, getCase, phoneReview } = useCases();
   const { show } = useToast();
   const [searchParams] = useSearchParams();
   const paramCase = searchParams.get("case");
@@ -129,8 +160,13 @@ export function DocumentsPage() {
         ) : null}
       </div>
 
-      {statement ? (
-        <PhoneStatementDocument statement={statement} />
+      {statement && phoneCase ? (
+        <>
+          <div className="noprint">
+            <WarningState>{phoneStatementReviewNote(phoneCase, phoneReview)}</WarningState>
+          </div>
+          <PhoneStatementDocument statement={statement} />
+        </>
       ) : !caseRecord ? (
         <ErrorState title="This case could not be found.">Choose another case from the list above.</ErrorState>
       ) : (

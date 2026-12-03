@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Button, ButtonLink } from "../../components/buttons/Button";
 import { CaseStatusBadge } from "../../components/data-display/CaseStatusBadge";
+import { useStatusLabel } from "../../hooks/useStatusLabel";
 import { EvidenceChecklist } from "../../components/data-display/EvidenceChecklist";
 import { evidenceCounts } from "../../selectors/evidence";
 import { SourceReferenceCard } from "../../components/data-display/SourceReferenceCard";
@@ -22,12 +23,13 @@ import {
   isPhoneCase,
   NOT_COLLECTED,
   ORIGIN_LABELS,
+  PHONE_CASE_LIMITS_NOTE,
   PHONE_ERROR_TITLES,
-  PHONE_READ_ONLY_NOTE,
   placeLabel,
   PRIORITY_NOT_SET,
 } from "../../selectors/origin";
 import { CaseSection, CaseSubsection } from "./CaseSection";
+import { PhoneStatusPanel } from "./PhoneStatusPanel";
 
 export function CaseDetailPage() {
   const { id = "" } = useParams();
@@ -35,6 +37,7 @@ export function CaseDetailPage() {
   const { show } = useToast();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [source, setSource] = useState<SourceReference | null>(null);
+  const statusLabel = useStatusLabel();
 
   const caseRecord = getCase(id);
 
@@ -95,7 +98,7 @@ export function CaseDetailPage() {
     <>
       <PageHeader
         title={caseRecord.category}
-        titleAside={<CaseStatusBadge status={caseRecord.status} />}
+        titleAside={<CaseStatusBadge status={caseRecord.status} label={statusLabel(caseRecord)} />}
         subtitle={
           <>
             {phoneCase ? `${ORIGIN_LABELS.phone} · ` : null}
@@ -109,9 +112,6 @@ export function CaseDetailPage() {
               <ButtonLink to={`/documents?case=${caseRecord.id}`} variant="alt">
                 Prepare complaint statement
               </ButtonLink>
-              <Button disabled aria-describedby="phone-read-only">
-                Mark ready for review
-              </Button>
             </>
           ) : (
             <>
@@ -124,11 +124,14 @@ export function CaseDetailPage() {
         }
       />
       {phoneCase ? (
-        <WarningState>
-          <span id="phone-read-only">{PHONE_READ_ONLY_NOTE}</span> The regulatory route has not been determined, so the
-          complaint statement is a draft with no recipient: it uses only what the caller confirmed, is not submitted
-          and must be reviewed by the customer.
-        </WarningState>
+        <>
+          <WarningState>
+            <span id="phone-case-limits">{PHONE_CASE_LIMITS_NOTE}</span> The regulatory route has not been determined,
+            so the complaint statement is a draft with no recipient: it uses only what the caller confirmed, is not
+            submitted and must be reviewed by the customer.
+          </WarningState>
+          <PhoneStatusPanel caseRecord={caseRecord} />
+        </>
       ) : null}
 
       <div className="case-sections">

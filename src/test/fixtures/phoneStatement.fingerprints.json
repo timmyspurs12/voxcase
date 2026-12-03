@@ -1,0 +1,21 @@
+{
+  "statementVersion": 1,
+  "fingerprints": {
+    "none": "fa0f055e94184a084cda3b30a0e14a885b6cade86fe81f6393d364accf66faf3",
+    "discoAsReported": "dd64d074820bd9bd8905cdebc9776e8158b90502f763389ecc89cd1f4dbe42a2",
+    "relevantDates": "a2c8c893407be3501428226c37f63447aa8507aeb656a24ca2e86063c562fa7a",
+    "discoAsReported+relevantDates": "83708d904e78a0a0fc737ae0fbe677e602233a70018322f70555bd5632af96d0",
+    "previousComplaint": "35af33aabb89ea354eab2a3a6eabe6b3a8c46500f5bec6ce7101f2cc781780e2",
+    "discoAsReported+previousComplaint": "d036c6d933ad3b7f344949d42827a48534f6a52ff4819e06a7af22499375174f",
+    "relevantDates+previousComplaint": "69dc12190a764bb1c5bd0a7ec2440a78d5db6065bfc64537c862e430d19ae2ce",
+    "discoAsReported+relevantDates+previousComplaint": "995b8ae619257cfda4ae81d4173e7e6b167f99c3526799392ed3e26f62d589f1",
+    "evidence": "a590eee8a77a1bf515da28c2f9875e82bfdd83953cb65e665e0b386b1c555ee0",
+    "discoAsReported+evidence": "8a405bc6eb345a3c6b2229f89f02f0e13cd36663649b0ef3f6c7f77472ee7707",
+    "relevantDates+evidence": "58b4551344b1833f9655c17959565560b07c622a9942b902f92b99f052d0d5ec",
+    "discoAsReported+relevantDates+evidence": "47e842ff9e6e3148911c83b1ef96e2a9b64fd291f5f0629ff17bfb3f16a0bf3d",
+    "previousComplaint+evidence": "8aef160b5fac6aa459683f6e8e9d786ece04459b98a39326827bd5b098bb6d21",
+    "discoAsReported+previousComplaint+evidence": "a352a836ffd61ff71745839339abbcc52ce691f3a44aafe2bede0e40fef773b1",
+    "relevantDates+previousComplaint+evidence": "6fc56cf0eb38de5c9dc7535a9ede47606d4e44fa73190f100d4cfa6361f85de8",
+    "discoAsReported+relevantDates+previousComplaint+evidence": "6051e2367c13d8c85ec7d8636f30279a51422c9e4c837cdffc134ef1f6fb9b87"
+  }
+}

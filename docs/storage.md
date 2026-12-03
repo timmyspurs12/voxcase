@@ -61,6 +61,7 @@ any is missing):
 | `locking_mode` | `EXCLUSIVE` | One process per file; no shared-memory (`-shm`) file. |
 | `foreign_keys` | `ON` | Outcome rows must refer to their call's case. |
 | `trusted_schema` | `OFF` | Schema code cannot call unsafe SQL functions. |
+| `recursive_triggers` | `ON` | `INSERT OR REPLACE` must fire the append-only `DELETE` triggers for the row it would replace (with it off, SQLite silently deletes the old row without firing them; a test shows both). |
 | `secure_delete` | `ON` | Deleted content is overwritten. |
 | busy timeout | 2000 ms | Waits briefly for a lock, then fails. |
 | Extension loading | disabled | Cannot be enabled on the connection. |
@@ -71,16 +72,19 @@ SQL hygiene: every value is bound as a parameter of a prepared statement;
 subscribes to SQLite diagnostics or reads expanded SQL. Logs never contain
 stored values, readback lines, tokens or full paths.
 
-## Schema (version 1)
+## Schema (version 2)
 
 `PRAGMA application_id = 1450145859` ("VoxC") marks a VoxCase file;
-`PRAGMA user_version` is the schema version. Both tables are `STRICT`.
+`PRAGMA user_version` is the schema version. Every table is `STRICT`.
+Version 1 created `cases` and `call_outcomes`; version 2 adds `case_events`
+and the seven triggers below. Migration 2 adds rows to nothing: existing cases
+have no events and are Active.
 
 **`cases`**: one row per confirmed case, one column per field.
 
 | Column | Notes |
 | --- | --- |
-| `case_number` | `INTEGER PRIMARY KEY AUTOINCREMENT`, starting at 3001. The reference is `VC-<case_number>`. AUTOINCREMENT means a number is never reused, even if the highest case is deleted. |
+| `case_number` | `INTEGER PRIMARY KEY AUTOINCREMENT`, starting at 3001. The reference is `VC-<case_number>`. AUTOINCREMENT means a number is never reused, even if the highest case were deleted (version 2 also refuses deleting a case). |
 | `call_sid` | `UNIQUE`: at most one case per call. Never returned by the dashboard API. |
 | `confirmed_version`, `confirmed_at` | Draft version the caller confirmed, and when (canonical UTC). |
 | `category`, `state`, `area`, `description` | Required (`NOT NULL`). |
@@ -110,8 +114,37 @@ else can be stored in them.
 The `CHECK` value lists are tested against `INTAKE_STATES`, `TerminalState`
 and `FailureReason`, so they cannot drift from the state machine.
 
+**`case_events`** (version 2): the phone case status changes, append-only.
+`STRICT, WITHOUT ROWID`: the table has no implicit rowid at all, so nothing
+can read, order by or supply one.
+
+| Column | Notes |
+| --- | --- |
+| `event_id` | `INTEGER NOT NULL UNIQUE CHECK (event_id >= 1)`. The global order of events: exactly 1, 2, 3, ... with no gaps. Assigned by SQLite inside the `INSERT` (`max(event_id) + 1`), never by a counter in memory. Internal; never returned by the API. |
+| `case_number` | Foreign key to `cases`. |
+| `revision` | 1, 2, 3, ... per case. `PRIMARY KEY (case_number, revision)`. |
+| `from_status`, `to_status`, `reason` | One of the seven permitted changes, written out in a `CHECK` (tested against `server/src/review/transitions.ts`). The first event of a case starts from Active. |
+| `statement_version` | Only for `draft_reviewed`, and required there. |
+| `authority` | Always `case_review_token`: the change was made with the shared review token. It does not say who. |
+| `recorded_at` | Canonical UTC, from the server clock. |
+
+**Triggers (exactly seven, none relying on another or on firing order):**
+
+| Trigger | Refuses |
+| --- | --- |
+| `case_events_revision_sequence` | A revision other than the case's last + 1, or a `from_status` other than its last `to_status` (Active for the first). |
+| `case_events_event_id_sequence` | An `event_id` other than `max(event_id) + 1`: low, zero, negative, duplicate or with a gap. |
+| `case_events_statement_version_monotonic` | A statement version lower than any stored one, or recorded with an `event_id` at or below an existing one (so it holds even without the sequence trigger). |
+| `case_events_no_update`, `case_events_no_delete` | Changing or deleting an event, including the delete inside `INSERT OR REPLACE` (with `recursive_triggers` on). |
+| `cases_no_update`, `cases_no_delete` | Changing or deleting a confirmed case (also new in version 2). |
+
+`INSERT OR REPLACE` and UPSERT against the unique `event_id`, the primary key
+or both are refused. Tests remove each trigger in turn and show that the rule
+it enforces is then no longer enforced by anything else.
+
 **Never stored:** audio, transcripts, phone numbers, prompts, unconfirmed
-drafts, NIN, BVN or banking details, credentials or request payloads.
+drafts, NIN, BVN or banking details, credentials, request payloads, or the
+case reference an officer types for a caller (it is compared and discarded).
 
 ## Validation
 
@@ -133,6 +166,13 @@ rejected input never consume a case number. The transaction helper refuses
 nesting and asynchronous work, rolls back on any error (including a failed
 `COMMIT`), and never leaves a transaction open. `ON CONFLICT DO NOTHING` is not
 used, because it would consume an AUTOINCREMENT number on a duplicate.
+
+**Status changes** are one `BEGIN IMMEDIATE` transaction too: read the
+highest stored statement version (refuse everything if it is newer than this
+release supports), find the case, check the expected revision, check that the
+change is permitted, check the reason's extra field, then insert the event
+with the server's timestamp. The database checks the same rules again. Any
+error rolls the whole transaction back.
 
 **Crash gap:** the intake creates the case and then records the call outcome
 as two separate transactions. Each is atomic, but the pair is not. If the
@@ -161,6 +201,18 @@ settings, repository, app, listen.
   that contains no stored data or paths.
 - On `SIGINT`/`SIGTERM` the graceful shutdown (open calls first) finishes, then
   the database is checkpointed and closed once.
+
+### Migrating to version 2, and rolling back
+
+The first start of a version-2 release on a version-1 database writes a
+verified backup of the version-1 file to `server/data/backups/`, then runs
+migration 2 in one transaction. An older (version-1) release refuses a
+version-2 database (`newer_schema`) and leaves it unchanged.
+
+To roll back to a version-1 release: stop the server, keep the version-2 file
+somewhere safe, and restore the version-1 backup written before the migration
+(see "Restoring a backup"). Cases confirmed and status changes recorded after
+that backup are not in it. There is no downgrade migration.
 
 ### Read-only preflight
 
@@ -222,7 +274,13 @@ the file still has the storage guarantees.
    `pragma_foreign_key_list` for each table. Any extra table, view, index or
    trigger is refused. (`sqlite_stat*` tables from `ANALYZE` are ignored.)
 3. **Explicit invariants**, checked through introspection independently of
-   the comparison: both tables `STRICT`; `cases.case_number` an `INTEGER
+   the comparison. For version 2: `case_events` is `STRICT` and
+   `WITHOUT ROWID`, its primary key is `(case_number, revision)`, `event_id`
+   has a unique index, the foreign key points to `cases`, exactly the seven
+   triggers exist and each `CREATE TRIGGER` contains its required condition;
+   the stored events, ordered by `event_id` only, have identifiers exactly
+   1..N, per-case revisions 1..k, an unbroken status chain from Active, and
+   statement versions that never decrease. For every version: both tables `STRICT`; `cases.case_number` an `INTEGER
    PRIMARY KEY AUTOINCREMENT` with `CHECK (case_number >= 3001)`;
    `sqlite_sequence` present with a value of at least 3000 and at least the
    highest case number (so numbers are never reused); unique indexes on
@@ -237,6 +295,27 @@ A failure reports only the kind of problem and the name of the schema part
 (for example `schema_mismatch`, `objects`), never a value or a path.
 `integrity_check` reads the whole file, so startup and backups take longer on
 a very large database.
+
+## Statement version
+
+`src/features/documents/phoneStatementVersion.ts` holds one import-free
+number, `PHONE_STATEMENT_VERSION`, imported by both the dashboard and the
+server. A draft review (`draft_reviewed`) records it, and a review is current
+only when the recorded version equals the server's exactly.
+
+- `src/test/phone-statement-version.test.ts` fingerprints the statement text
+  for the 16 combinations of optional intake details and fails if the text
+  changes without a new version, or a new version comes without a change.
+  `server/test/statementVersion.test.ts` checks that its input fixtures are
+  exactly the server's projections and that both sides use the same version.
+- The version covers the statement's content, not its styling. Dates in the
+  statement are formatted by the browser's `Intl` support (en-GB,
+  Africa/Lagos); the tests run in Node, and other browsers are assumed, not
+  proven, to format them identically.
+- A database holding a version newer than the running release supports
+  freezes status changes (`server_outdated`) until a compatible release runs.
+  The dashboard disables changes whenever its own version differs from the
+  server's.
 
 ## Permissions
 
@@ -286,6 +365,15 @@ npm run db:backup     # builds, then backs up; stop the server first
 - One server process per database file; no replication or remote access.
 - Backups are manual and on the same disk.
 - The case/outcome crash gap described above.
+- Status changes are recorded with one shared token: they show that the token
+  was used, not who used it. Rotating it needs a restart.
+- `event_id` and the triggers stop changes made through SQL with the schema in
+  place. They do not prove the file was never altered: anyone who can write
+  the file can rebuild it consistently. Verification refuses inconsistent
+  tampering only.
+- Timestamps come from the server clock, which is trusted as set.
+- A frozen server (`server_outdated`) refuses every status change; the only
+  ways out are running a compatible release or restoring a backup.
 - Preflight and lock are two steps. If another program changed the file
   between them (in the milliseconds of startup, which already breaks the
   one-process rule), the check under the lock still refuses an invalid file,

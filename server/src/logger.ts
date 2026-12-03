@@ -165,6 +165,20 @@ function sanitizeArgs(args: unknown[]): unknown[] {
   });
 }
 
+/**
+ * Dashboard API paths carry a client-supplied case reference
+ * (/api/cases/:id/status). Anything there other than a well-formed case
+ * reference (VC-<digits>) is replaced, so a mistyped or deliberate value (a
+ * Call SID, a caller reference, a phone number) never reaches the logs.
+ */
+const CASE_PATH = /^\/api\/cases\/([^/]*)/;
+const CASE_REFERENCE_SEGMENT = /^VC-[1-9][0-9]{0,8}$/;
+export function loggablePath(path: string): string {
+  const match = CASE_PATH.exec(path);
+  if (!match || CASE_REFERENCE_SEGMENT.test(match[1] ?? "")) return path;
+  return path.replace(CASE_PATH, "/api/cases/[redacted]");
+}
+
 /** Pino serializers for objects that are not plain (requests, responses, already-sanitised errors). */
 const serializers = {
   err: (value: unknown) => (value instanceof Error ? sanitizeError(value) : value),
@@ -172,7 +186,7 @@ const serializers = {
   req: (req: { method?: string; url?: string; id?: string }) => ({
     method: req.method,
     // Path only: query strings are never logged.
-    url: typeof req.url === "string" ? req.url.split("?")[0] : undefined,
+    url: typeof req.url === "string" ? loggablePath(req.url.split("?")[0] ?? "") : undefined,
   }),
   res: (res: { statusCode?: number }) => ({ statusCode: res.statusCode }),
 };

@@ -26,6 +26,15 @@
  *    (case_number, call_sid) -> cases (case_number, call_sid); and every
  *    required CHECK constraint.
  *
+ *    From schema version 2 (verifyInvariants is version-aware): case_events
+ *    is STRICT and WITHOUT ROWID (no implicit rowid exists to rely on); its
+ *    columns, primary key (case_number, revision), UNIQUE (event_id), single
+ *    foreign key to cases, every required CHECK, and exactly the seven
+ *    triggers with their key conditions. The stored events are checked too,
+ *    ordered only by the explicit event_id: identifiers exactly 1..N,
+ *    per-case revisions 1..k in event_id order, an unbroken status chain from
+ *    'Active', and statement versions that never decrease.
+ *
  * Integrity: PRAGMA integrity_check (not quick_check, which skips UNIQUE
  * constraints and does not compare index content with table content), plus
  * PRAGMA foreign_key_check, which integrity_check does not cover.
@@ -155,6 +164,60 @@ export const REQUIRED_CONSTRAINTS: Readonly<Record<"cases" | "call_outcomes", re
   ],
 });
 
+/** Constraint text case_events' CREATE statement must contain (schema version 2 and later). */
+export const CASE_EVENTS_REQUIRED_CONSTRAINTS: readonly string[] = Object.freeze([
+  "event_id INTEGER NOT NULL UNIQUE CHECK (event_id >= 1)",
+  "case_number INTEGER NOT NULL REFERENCES cases (case_number)",
+  "revision INTEGER NOT NULL CHECK (revision >= 1)",
+  "from_status TEXT NOT NULL CHECK (from_status IN ('Active', 'Awaiting', 'Ready', 'Documented'))",
+  "to_status TEXT NOT NULL CHECK (to_status IN ('Active', 'Awaiting', 'Ready', 'Documented'))",
+  "statement_version INTEGER CHECK (statement_version IS NULL OR statement_version >= 1)",
+  "authority TEXT NOT NULL CHECK (authority = 'case_review_token')",
+  `recorded_at TEXT NOT NULL CHECK (recorded_at GLOB ${TIMESTAMP_GLOB})`,
+  "PRIMARY KEY (case_number, revision)",
+  "CHECK (revision > 1 OR from_status = 'Active')",
+  "CHECK ((reason = 'draft_reviewed') = (statement_version IS NOT NULL))",
+  "OR (from_status = 'Documented' AND to_status = 'Active' AND reason = 'reopened'))",
+]);
+
+/** Each required trigger and text its CREATE statement must contain (after whitespace is collapsed). */
+export const REQUIRED_TRIGGERS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  case_events_revision_sequence: [
+    "BEFORE INSERT ON case_events",
+    "NEW.revision IS NOT (SELECT coalesce(max(revision), 0) + 1 FROM case_events WHERE case_number = NEW.case_number)",
+    "NEW.from_status IS NOT coalesce(",
+    "RAISE(ABORT,",
+  ],
+  case_events_event_id_sequence: [
+    "BEFORE INSERT ON case_events",
+    "WHEN NEW.event_id IS NOT (SELECT coalesce(max(event_id), 0) + 1 FROM case_events)",
+    "RAISE(ABORT,",
+  ],
+  case_events_statement_version_monotonic: [
+    "BEFORE INSERT ON case_events",
+    "WHEN NEW.statement_version IS NOT NULL",
+    "EXISTS (SELECT 1 FROM case_events WHERE event_id >= NEW.event_id)",
+    "OR EXISTS (SELECT 1 FROM case_events WHERE statement_version > NEW.statement_version)",
+    "RAISE(ABORT,",
+  ],
+  case_events_no_update: ["BEFORE UPDATE ON case_events", "RAISE(ABORT,"],
+  case_events_no_delete: ["BEFORE DELETE ON case_events", "RAISE(ABORT,"],
+  cases_no_update: ["BEFORE UPDATE ON cases", "RAISE(ABORT,"],
+  cases_no_delete: ["BEFORE DELETE ON cases", "RAISE(ABORT,"],
+});
+
+const CASE_EVENTS_COLUMNS = [
+  "event_id",
+  "case_number",
+  "revision",
+  "from_status",
+  "to_status",
+  "reason",
+  "statement_version",
+  "authority",
+  "recorded_at",
+];
+
 /** Column lists of a table's unique, non-partial indexes with plain (BINARY, ascending) keys. */
 function uniqueKeys(connection: SqliteConnection, table: string): string[] {
   const keys: string[] = [];
@@ -166,8 +229,78 @@ function uniqueKeys(connection: SqliteConnection, table: string): string[] {
   return keys;
 }
 
-/** The storage guarantees, checked directly with SQLite's introspection. */
-export function verifyInvariants(connection: SqliteConnection): void {
+/**
+ * The schema version 2 guarantees for case_events and the append-only
+ * triggers, plus the stored events themselves. Every ordering uses the
+ * explicit event_id; case_events has no rowid (WITHOUT ROWID).
+ */
+function verifyCaseEventInvariants(connection: SqliteConnection, require: (ok: boolean, part: string) => void): void {
+  const table = "case_events";
+  const meta = rows(connection, "SELECT strict, wr FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND name = ?", table);
+  require(meta.length === 1 && meta[0]?.[0] === 1, "case_events_strict");
+  require(meta[0]?.[1] === 1, "case_events_without_rowid");
+  const sql = normaliseSql(scalar(connection, "SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = ?", table));
+  require(sql.endsWith(") STRICT, WITHOUT ROWID"), "case_events_without_rowid");
+  for (const constraint of CASE_EVENTS_REQUIRED_CONSTRAINTS) require(sql.includes(constraint), "case_events_constraints");
+
+  const columns = rows(connection, "SELECT name FROM pragma_table_info(?) ORDER BY cid", table).map(([name]) => name);
+  require(JSON.stringify(columns) === JSON.stringify(CASE_EVENTS_COLUMNS), "case_events_columns");
+
+  const key = rows(connection, "SELECT name FROM pragma_table_info(?) WHERE pk > 0 ORDER BY pk", table).map(([name]) => name);
+  require(JSON.stringify(key) === JSON.stringify(["case_number", "revision"]), "case_events_primary_key");
+  const keys = uniqueKeys(connection, table);
+  require(keys.includes("event_id"), "case_events_unique_event_id");
+  require(keys.includes("case_number,revision"), "case_events_primary_key");
+
+  const foreignKeys = rows(connection, 'SELECT id, seq, "table", "from", "to" FROM pragma_foreign_key_list(?) ORDER BY id, seq', table);
+  require(JSON.stringify(foreignKeys) === JSON.stringify([[0, 0, "cases", "case_number", "case_number"]]), "case_events_foreign_key");
+
+  // Exactly the seven triggers, each with its key condition.
+  const triggers = rows(connection, "SELECT name, sql FROM sqlite_schema WHERE type = 'trigger' ORDER BY name");
+  require(
+    JSON.stringify(triggers.map(([name]) => name)) === JSON.stringify(Object.keys(REQUIRED_TRIGGERS).sort()),
+    "trigger_inventory",
+  );
+  for (const [name, triggerSql] of triggers) {
+    const text = normaliseSql(triggerSql);
+    for (const fragment of REQUIRED_TRIGGERS[String(name)] ?? []) require(text.includes(fragment), `trigger:${String(name)}`);
+  }
+
+  // Stored events, ordered by event_id only.
+  const count = scalar(connection, "SELECT count(*) FROM case_events");
+  const bounds = rows(connection, "SELECT coalesce(min(event_id), 1), coalesce(max(event_id), 0) FROM case_events")[0];
+  require(bounds?.[0] === 1 && bounds?.[1] === count, "case_events_event_id_sequence");
+  const revisionGaps = scalar(
+    connection,
+    `SELECT count(*) FROM (
+       SELECT revision, row_number() OVER (PARTITION BY case_number ORDER BY event_id) AS expected FROM case_events
+     ) WHERE revision IS NOT expected`,
+  );
+  require(revisionGaps === 0, "case_events_revision_sequence");
+  const brokenChain = scalar(
+    connection,
+    `SELECT count(*) FROM (
+       SELECT from_status, coalesce(lag(to_status) OVER (PARTITION BY case_number ORDER BY event_id), 'Active') AS expected
+       FROM case_events
+     ) WHERE from_status IS NOT expected`,
+  );
+  require(brokenChain === 0, "case_events_status_chain");
+  const lowerVersions = scalar(
+    connection,
+    `SELECT count(*) FROM (
+       SELECT statement_version,
+              max(statement_version) OVER (ORDER BY event_id ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS earlier
+       FROM case_events
+     ) WHERE statement_version IS NOT NULL AND earlier IS NOT NULL AND statement_version < earlier`,
+  );
+  require(lowerVersions === 0, "case_events_statement_version_monotonic");
+}
+
+/**
+ * The storage guarantees, checked directly with SQLite's introspection.
+ * `version` is the schema version being verified (default: version 1 only).
+ */
+export function verifyInvariants(connection: SqliteConnection, version = 1): void {
   const require = (ok: boolean, part: string): void => {
     if (!ok) throw mismatch(`invariant:${part}`);
   };
@@ -213,6 +346,12 @@ export function verifyInvariants(connection: SqliteConnection): void {
     "call_outcomes_foreign_key",
   );
   require(rows(connection, "SELECT id FROM pragma_foreign_key_list('cases')").length === 0, "cases_foreign_keys");
+
+  if (version >= 2) {
+    verifyCaseEventInvariants(connection, require);
+  } else {
+    require(scalar(connection, "SELECT count(*) FROM sqlite_schema WHERE type = 'trigger'") === 0, "trigger_inventory");
+  }
 }
 
 /**
@@ -230,7 +369,7 @@ export function verifySchema(connection: SqliteConnection, migrations: readonly 
       if (actual.tables.get(table) !== description) throw mismatch(`table:${table}`);
     }
     if (actual.tables.size !== expected.tables.size) throw mismatch("objects");
-    verifyInvariants(connection);
+    verifyInvariants(connection, version);
   } catch (error) {
     if (error instanceof StorageStartupError) throw error;
     const mapped = toStartupError(error, "schema_mismatch");

@@ -10,20 +10,39 @@ import type {
   CallOutcome,
   CallOutcomeRepository,
   CaseRepository,
+  CaseReviewRepository,
   CreateCaseResult,
+  DashboardSnapshot,
   NewConfirmedCase,
   RecordOutcomeResult,
   StoredCase,
 } from "./types.js";
-import { assertOutcomeMatchesCase, caseReference, FIRST_CASE_NUMBER, validateCallOutcome, validateNewConfirmedCase } from "./validation.js";
+import {
+  assertOutcomeMatchesCase,
+  caseReference,
+  FIRST_CASE_NUMBER,
+  validateCallOutcome,
+  validateNewConfirmedCase,
+  validateStatusChangeInput,
+} from "./validation.js";
+import {
+  decideStatusChange,
+  reviewStateFrom,
+  type CaseEvent,
+  type CaseReviewState,
+  type StatusChangeInput,
+  type StatusChangeResult,
+} from "../review/transitions.js";
 
 export interface InMemoryRepositoryOptions {
   /** First case number; references are "VC-<n>". Defaults to 3001 (demo data uses VC-20xx). */
   firstCaseNumber?: number;
 }
 
-export class InMemoryRepository implements CaseRepository, CallOutcomeRepository {
+export class InMemoryRepository implements CaseRepository, CallOutcomeRepository, CaseReviewRepository {
   private readonly casesById = new Map<string, StoredCase>();
+  /** Status change events per case, oldest first. Append-only. */
+  private readonly events = new Map<string, CaseEvent[]>();
   private readonly caseIdByCallSid = new Map<string, string>();
   private readonly outcomes = new Map<string, CallOutcome>();
   private nextNumber: number;
@@ -84,6 +103,47 @@ export class InMemoryRepository implements CaseRepository, CallOutcomeRepository
   async getOutcome(callSid: string): Promise<CallOutcome | undefined> {
     const found = this.outcomes.get(callSid);
     return found ? structuredClone(found) : undefined;
+  }
+
+  async dashboardSnapshot(): Promise<DashboardSnapshot> {
+    const cases = await this.listCases();
+    const review = new Map<string, CaseReviewState>();
+    for (const c of cases) review.set(c.id, structuredClone(reviewStateFrom(this.events.get(c.id) ?? [])));
+    return { cases, review, maxStatementVersion: this.maxStatementVersion() };
+  }
+
+  async recordStatusChange(input: StatusChangeInput): Promise<StatusChangeResult> {
+    // Decide and append synchronously (no await in between), like a transaction.
+    const valid = validateStatusChangeInput(input);
+    const exists = this.casesById.has(valid.caseId);
+    const decision = decideStatusChange(
+      {
+        maxStatementVersion: this.maxStatementVersion(),
+        current: exists ? reviewStateFrom(this.events.get(valid.caseId) ?? []) : undefined,
+      },
+      valid,
+    );
+    if (!decision.ok) return decision;
+    const list = this.events.get(valid.caseId) ?? [];
+    list.push(decision.event);
+    this.events.set(valid.caseId, list);
+    return {
+      ok: true,
+      caseId: valid.caseId,
+      revision: decision.event.revision,
+      status: decision.event.toStatus,
+      recordedAt: decision.event.recordedAt,
+    };
+  }
+
+  private maxStatementVersion(): number | null {
+    let max: number | null = null;
+    for (const list of this.events.values()) {
+      for (const event of list) {
+        if (event.statementVersion !== null && (max === null || event.statementVersion > max)) max = event.statementVersion;
+      }
+    }
+    return max;
   }
 
   private findByCallSid(callSid: unknown): StoredCase | undefined {

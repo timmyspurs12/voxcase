@@ -139,7 +139,8 @@ const VARIANTS: readonly Variant[] = [
   {
     name: "an unexpected trigger",
     transform: addObject("CREATE TRIGGER drop_failures AFTER INSERT ON call_outcomes BEGIN DELETE FROM call_outcomes WHERE outcome = 'Failed'; END;"),
-    invariantCatches: false,
+    // Version 1 has no triggers, so the trigger inventory check catches it too.
+    invariantCatches: true,
   },
   {
     name: "an unexpected index",
@@ -184,7 +185,9 @@ describe("schema contract at startup", () => {
     const location = tempLocation();
     buildDatabase(location.databasePath, MIGRATION_1);
     const store = await openStore(location);
-    expect(store.result).toMatchObject({ status: "managed", schemaVersion: 1, appliedMigrations: [], backup: null });
+    // A correct version-1 database is accepted and migrated to version 2 (with a verified backup first).
+    expect(store.result).toMatchObject({ status: "managed", schemaVersion: 2, appliedMigrations: [2] });
+    expect(store.result.backup?.schemaVersion).toBe(1);
     expect((await store.repository.createConfirmedCase(validCase("CAafter"))).case.id).toBe("VC-3004");
     store.connection.close();
   });

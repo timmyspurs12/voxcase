@@ -5,6 +5,7 @@ import { ButtonLink } from "../../components/buttons/Button";
 import { MetricDisplay } from "../../components/data-display/MetricDisplay";
 import { CaseTable } from "../../components/data-display/CaseTable";
 import { CaseStatusBadge } from "../../components/data-display/CaseStatusBadge";
+import { useStatusLabel } from "../../hooks/useStatusLabel";
 import { PriorityIndicator } from "../../components/data-display/PriorityIndicator";
 import { ActivityTimeline } from "../../components/timeline/Timeline";
 import { RegulatorySummary } from "../../components/data-display/RegulatorySummary";
@@ -47,7 +48,9 @@ function Section({
 }
 
 function Ledger() {
-  const { counts, openCount } = useCases();
+  const { counts, openCount, cases } = useCases();
+  const phoneReady = cases.filter((c) => c.status === "Ready" && isPhoneCase(c)).length;
+  const phoneDocumented = cases.filter((c) => c.status === "Documented" && isPhoneCase(c)).length;
   const { Active: a, Awaiting: w, Ready: r, Documented: d } = counts;
   const pct = (v: number) => (openCount > 0 ? `${Math.round((v / openCount) * 100)}% of open cases` : "—");
 
@@ -66,8 +69,22 @@ function Ledger() {
         <MetricDisplay value={openCount} label="Open cases" hint="Documented cases are counted separately" />
         <MetricDisplay value={a} label="In progress" hint={pct(a)} dotClass="active" />
         <MetricDisplay value={w} label="Awaiting information" hint={pct(w)} dotClass="awaiting" />
-        <MetricDisplay value={r} label="Ready for review" hint={pct(r)} dotClass="ready" />
-        <MetricDisplay value={d} label="Documented" hint="Closed, last 30 days" dotClass="documented" />
+        <MetricDisplay
+          value={r}
+          label="Ready for review"
+          hint={phoneReady > 0 ? `${pct(r)}; includes ${phoneReady} phone intake draft${phoneReady === 1 ? "" : "s"} with the caller` : pct(r)}
+          dotClass="ready"
+        />
+        <MetricDisplay
+          value={d}
+          label="Documented"
+          hint={
+            phoneDocumented > 0
+              ? `Includes ${phoneDocumented} phone intake case${phoneDocumented === 1 ? "" : "s"} the caller reports sending`
+              : "Closed, last 30 days"
+          }
+          dotClass="documented"
+        />
       </div>
     </section>
   );
@@ -75,6 +92,7 @@ function Ledger() {
 
 function AttentionQueue() {
   const { attentionCases } = useCases();
+  const statusLabel = useStatusLabel();
   const [filter, setFilter] = useState<QueueFilter>("All");
 
   const filtered = useMemo(
@@ -122,7 +140,7 @@ function AttentionQueue() {
             </span>
             <span className="queue-action">{c.nextAction}</span>
             <span className="queue-status">
-              <CaseStatusBadge status={c.status} />
+              <CaseStatusBadge status={c.status} label={statusLabel(c)} />
               <small>Updated {formatDateShort(c.updated)}</small>
             </span>
           </Link>
@@ -230,7 +248,10 @@ export function OverviewPage() {
   }, []);
 
   const waiting = attentionCases.filter((c) => c.status === "Awaiting").length;
-  const ready = attentionCases.filter((c) => c.status === "Ready").length;
+  // A Ready phone case is a reviewed draft with the caller, not a letter awaiting review.
+  const ready = attentionCases.filter((c) => c.status === "Ready" && !isPhoneCase(c)).length;
+  const phoneDrafts = attentionCases.filter((c) => c.status === "Ready" && isPhoneCase(c)).length;
+  const phoneReviewNeeded = cases.filter((c) => c.status === "Active" && isPhoneCase(c)).length;
   const today = formatLongDate(DEMO_NOW);
   const activity = useMemo(() => selectRecentActivity(cases, 6), [cases]);
   const phoneCount = originCounts(cases).phone;
@@ -265,7 +286,11 @@ export function OverviewPage() {
     <>
       <PageHeader
         title={`${attentionCases.length} cases need a person today.`}
-        subtitle={`${waiting} are waiting on customers and ${ready} have letters ready for your review. Regulatory data is still demonstration only.`}
+        subtitle={`${waiting} are waiting on customers and ${ready} have letters ready for your review.${
+          phoneDrafts > 0 ? ` ${phoneDrafts} reviewed phone intake draft${phoneDrafts === 1 ? " is" : "s are"} with the caller to decide whether to send.` : ""
+        }${
+          phoneReviewNeeded > 0 ? ` ${phoneReviewNeeded} phone intake case${phoneReviewNeeded === 1 ? " needs" : "s need"} officer review.` : ""
+        } Regulatory data is still demonstration only.`}
         eyebrow={`${today} · Lagos desk`}
         actions={actions}
         size="hero"

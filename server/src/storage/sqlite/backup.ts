@@ -86,6 +86,7 @@ export function verifyBackupFile(
     if (value("PRAGMA journal_mode") !== "delete") throw new StorageStartupError("backup_failed", "journal_mode");
     if (value("PRAGMA application_id") !== applicationId) throw new StorageStartupError("backup_failed", "application_id");
     if (value("PRAGMA user_version") !== expectedSchemaVersion) throw new StorageStartupError("backup_failed", "user_version");
+    if (value("PRAGMA recursive_triggers") !== 1) throw new StorageStartupError("backup_failed", "recursive_triggers");
     try {
       verifyDatabase(connection, migrations, expectedSchemaVersion);
     } catch (error) {

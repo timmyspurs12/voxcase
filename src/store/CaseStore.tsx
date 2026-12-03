@@ -13,7 +13,17 @@ import { DEMO_NOW, DEMO_NOW_ISO, DEMO_TODAY } from "../data/demoClock";
 import { EVIDENCE_STATUS_LABELS, STATUS_LABELS, type CaseRecord, type CaseStatus } from "../types/case";
 import { applyEvidenceReceived } from "../selectors/evidence";
 import { isPhoneCase } from "../selectors/origin";
-import { fetchPhoneCases, type PhoneCaseError } from "../api/phoneCases";
+import {
+  fetchPhoneCases,
+  NO_RELOAD_ERRORS,
+  postStatusChange,
+  type PhoneCaseError,
+  type PhoneCaseReview,
+  type StatusChangeBody,
+  type StatusChangeResult,
+  type StatusChanges,
+} from "../api/phoneCases";
+import type { PhoneReviewContext } from "../selectors/phoneStatus";
 
 export type PhoneCaseStatus = "idle" | "loading" | "ready" | "error";
 
@@ -29,13 +39,21 @@ export interface PhoneCaseState {
   collisions: string[];
   /** When the current phone cases were loaded (real clock). */
   loadedAt: Date | null;
+  /** Server bookkeeping per phone case (revision, reviewed statement version). */
+  review: Record<string, PhoneCaseReview>;
+  /** The statement version the server supports; null until loaded or for an older server. */
+  statementVersion: number | null;
+  /** Whether the server accepts status changes; null until loaded. */
+  statusChanges: StatusChanges | null;
+  /** True while a case review token is held in memory. The token itself is never in state. */
+  reviewTokenHeld: boolean;
 }
 
 interface CaseStoreValue {
   /** Phone intake cases (if loaded) followed by the demonstration cases. */
   cases: CaseRecord[];
   getCase: (id: string) => CaseRecord | undefined;
-  /** Demonstration cases only. Phone cases are read-only and are never changed. */
+  /** Demonstration cases only. Phone case status changes go through changePhoneStatus. */
   updateStatus: (id: string, status: CaseStatus) => void;
   /** Mark an evidence item received or not received; request history is preserved. Demonstration cases only. */
   updateEvidence: (caseId: string, evidenceId: string, received: boolean) => void;
@@ -46,8 +64,19 @@ interface CaseStoreValue {
   /** Hold the dashboard token in memory (never in storage) and load phone cases. */
   connectPhoneCases: (token: string) => void;
   refreshPhoneCases: () => void;
-  /** Forget the token and remove phone cases from view. */
+  /** Forget both tokens and remove phone cases from view. */
   disconnectPhoneCases: () => void;
+  /** Hold the case review token in memory (a separate ref; never state or storage). */
+  setReviewToken: (token: string) => void;
+  forgetReviewToken: () => void;
+  /**
+   * Record a phone case status change on the server with the review token.
+   * Nothing changes locally: after the server answers, the cases are reloaded
+   * from the server (except after a malformed-request error).
+   */
+  changePhoneStatus: (caseId: string, body: StatusChangeBody) => Promise<StatusChangeResult>;
+  /** Versions, review positions and availability, for phone status wording. */
+  phoneReview: PhoneReviewContext;
   /** Reference clock for relative labels: the real clock for phone cases, the demo clock otherwise. */
   clockFor: (caseId: string) => Date;
 }
@@ -63,6 +92,10 @@ const IDLE: PhoneCaseState = {
   rejected: 0,
   collisions: [],
   loadedAt: null,
+  review: {},
+  statementVersion: null,
+  statusChanges: null,
+  reviewTokenHeld: false,
 };
 
 interface CaseProviderProps {
@@ -83,6 +116,11 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
   // serialised, not in localStorage, sessionStorage, cookies or the URL. It is
   // gone after a page reload.
   const tokenRef = useRef<string | null>(null);
+  // The case review token is held separately, under the same rules. It is
+  // only ever sent on a status change (POST), never with GET /api/cases, and
+  // it is forgotten on disconnect, on reload, when the server stops offering
+  // status changes, on request, and when the server refuses it (401).
+  const reviewTokenRef = useRef<string | null>(null);
   const requestRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -108,6 +146,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
       // reference can belong to a different caller.
       setPhoneCases([]);
       if (result.error === "unauthorized") tokenRef.current = null;
+      reviewTokenRef.current = null;
       setPhone({
         ...IDLE,
         status: "error",
@@ -130,6 +169,12 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
         collisions.push(c.id);
       }
     }
+    if (result.statusChanges !== "enabled") reviewTokenRef.current = null;
+    const review: Record<string, PhoneCaseReview> = {};
+    for (const c of accepted) {
+      const entry = result.review[c.id];
+      if (entry) review[c.id] = entry;
+    }
     setPhoneCases(accepted);
     setPhone({
       status: "ready",
@@ -138,6 +183,10 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
       rejected: result.rejected,
       collisions,
       loadedAt: now(),
+      review,
+      statementVersion: result.statementVersion,
+      statusChanges: result.statusChanges,
+      reviewTokenHeld: reviewTokenRef.current !== null,
     });
   }, [now]);
 
@@ -159,9 +208,37 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
     abortRef.current?.abort();
     requestRef.current += 1;
     tokenRef.current = null;
+    reviewTokenRef.current = null;
     setPhoneCases([]);
     setPhone(IDLE);
   }, []);
+
+  const setReviewToken = useCallback((token: string) => {
+    const trimmed = token.trim();
+    if (trimmed === "" || tokenRef.current === null) return;
+    reviewTokenRef.current = trimmed;
+    setPhone((prev) => ({ ...prev, reviewTokenHeld: true }));
+  }, []);
+
+  const forgetReviewToken = useCallback(() => {
+    reviewTokenRef.current = null;
+    setPhone((prev) => ({ ...prev, reviewTokenHeld: false }));
+  }, []);
+
+  const changePhoneStatus = useCallback(
+    async (caseId: string, body: StatusChangeBody): Promise<StatusChangeResult> => {
+      const reviewToken = reviewTokenRef.current;
+      if (reviewToken === null || tokenRef.current === null) return { ok: false, error: "unauthorized" };
+      const result = await postStatusChange(reviewToken, caseId, body);
+      if (!result.ok && result.error === "unauthorized") {
+        reviewTokenRef.current = null;
+        setPhone((prev) => ({ ...prev, reviewTokenHeld: false }));
+      }
+      if (result.ok || !NO_RELOAD_ERRORS.includes(result.error)) await load();
+      return result;
+    },
+    [load],
+  );
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
@@ -243,6 +320,11 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
     [cases],
   );
 
+  const phoneReview = useMemo<PhoneReviewContext>(
+    () => ({ statementVersion: phone.statementVersion, statusChanges: phone.statusChanges, review: phone.review }),
+    [phone.statementVersion, phone.statusChanges, phone.review],
+  );
+
   const value: CaseStoreValue = {
     cases,
     getCase,
@@ -255,6 +337,10 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
     connectPhoneCases,
     refreshPhoneCases,
     disconnectPhoneCases,
+    setReviewToken,
+    forgetReviewToken,
+    changePhoneStatus,
+    phoneReview,
     clockFor,
   };
 
