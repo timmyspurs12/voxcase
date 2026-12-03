@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Button } from "../../components/buttons/Button";
-import { ErrorState } from "../../components/feedback/ErrorState";
+import { ErrorState, WarningState } from "../../components/feedback/ErrorState";
+import { customerLabel, isPhoneCase } from "../../selectors/origin";
 import { useCases } from "../../store/CaseStore";
 import { useToast } from "../../hooks/useToast";
 import { downloadText } from "../../utils/format";
@@ -40,10 +41,15 @@ export function DocumentsPage() {
   const paramCase = searchParams.get("case");
   const [selectedId, setSelectedId] = useState<string>(paramCase ?? "VC-2041");
 
-  const caseRecord = getCase(selectedId);
+  // Letters are demonstration documents and are not offered for phone intake
+  // cases: their regulator has not been determined and they are read-only.
+  const selected = getCase(selectedId);
+  const phoneSelected = selected !== undefined && isPhoneCase(selected);
+  const caseRecord = phoneSelected ? undefined : selected;
+  const letterCases = useMemo(() => cases.filter((c) => !isPhoneCase(c)), [cases]);
   const readyCases = useMemo(
-    () => cases.filter((c) => c.status === "Ready" || c.status === "Documented"),
-    [cases],
+    () => letterCases.filter((c) => c.status === "Ready" || c.status === "Documented"),
+    [letterCases],
   );
 
   function download() {
@@ -52,7 +58,7 @@ export function DocumentsPage() {
       caseRecord.id,
       caseRecord.category,
       caseRecord.jurisdiction,
-      caseRecord.customerInitials,
+      customerLabel(caseRecord),
       caseRecord.location,
     );
     downloadText(`voxcase-${caseRecord.id}-complaint-letter.txt`, text);
@@ -63,7 +69,7 @@ export function DocumentsPage() {
     <>
       <PageHeader
         title="Complaint letter"
-        subtitle={caseRecord ? `Draft for ${caseRecord.id}` : "Select a case"}
+        subtitle={caseRecord ? `Draft for ${caseRecord.id}` : phoneSelected ? `Not available for ${selectedId}` : "Select a case"}
         breadcrumb={
           caseRecord
             ? [
@@ -93,7 +99,12 @@ export function DocumentsPage() {
           onChange={(e) => setSelectedId(e.target.value)}
           aria-label="Select case for document"
         >
-          {cases.map((c) => (
+          {phoneSelected ? (
+            <option value={selectedId} disabled>
+              {selectedId} — phone intake (letters not available)
+            </option>
+          ) : null}
+          {letterCases.map((c) => (
             <option key={c.id} value={c.id}>
               {c.id} — {c.category} ({c.jurisdiction})
             </option>
@@ -106,7 +117,15 @@ export function DocumentsPage() {
         ) : null}
       </div>
 
-      {!caseRecord ? (
+      {phoneSelected ? (
+        <WarningState>
+          Complaint letters are not available for phone intake cases yet. No regulator has been determined for{" "}
+          <Link to={`/cases/${selectedId}`} className="mono">
+            {selectedId}
+          </Link>
+          , and phone intake cases are read-only. Choose a demonstration case from the list above.
+        </WarningState>
+      ) : !caseRecord ? (
         <ErrorState title="This case could not be found.">Choose another case from the list above.</ErrorState>
       ) : (
         <article className="document" aria-label={`Complaint letter for ${caseRecord.id}`}>

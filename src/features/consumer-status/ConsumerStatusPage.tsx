@@ -1,6 +1,7 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { useCases } from "../../store/CaseStore";
-import { ErrorState } from "../../components/feedback/ErrorState";
+import { ErrorState, WarningState } from "../../components/feedback/ErrorState";
+import { isPhoneCase } from "../../selectors/origin";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { selectConsumerStatus } from "../../selectors/consumerStatus";
 
@@ -14,9 +15,24 @@ export function ConsumerStatusPage() {
     return (
       <>
         <PageHeader title="Consumer view" breadcrumb={[{ label: "Consumer view" }]} />
-        <ErrorState title={`No demonstration case has the reference ${caseId}.`}>
+        <ErrorState title={`No case has the reference ${caseId}.`}>
           <Link to="/cases">Return to the case list</Link>
         </ErrorState>
+      </>
+    );
+  }
+
+  if (isPhoneCase(caseRecord)) {
+    return (
+      <>
+        <PageHeader title="Consumer view" breadcrumb={[{ label: "Consumer view" }]} />
+        <WarningState>
+          The consumer view is not available for phone intake cases yet. Case{" "}
+          <Link to={`/cases/${caseRecord.id}`} className="mono">
+            {caseRecord.id}
+          </Link>{" "}
+          is read-only and nothing in it has been independently verified.
+        </WarningState>
       </>
     );
   }

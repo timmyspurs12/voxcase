@@ -9,6 +9,8 @@
  *   POST /twilio/call-events/{status,amd,recording}               (Twilio signature required)
  *   POST /webhook                       TAC conversation webhook  (Twilio signature required; unused here)
  *   GET  /health                        liveness, no data
+ *   GET  /api/cases                     read-only dashboard API, only when DASHBOARD_TOKEN
+ *                                       is configured (Bearer token required; see api/cases.ts)
  *
  * Signature validation is performed by the SDK for every Twilio route and
  * cannot be turned off from this server. Nothing here calls the Twilio REST
@@ -23,6 +25,7 @@ import type { Logger } from "./logger.js";
 import type { ConversationEngine } from "./engine/types.js";
 import type { CallOutcomeRepository, CaseRepository } from "./storage/types.js";
 import { IntakeController, WELCOME_GREETING } from "./intake/controller.js";
+import { registerCaseApi } from "./api/cases.js";
 
 export interface VoxcaseAppOptions {
   config: ServerConfig;
@@ -139,6 +142,11 @@ export async function createVoxcaseApp(options: VoxcaseAppOptions): Promise<Voxc
   });
 
   fastify.get("/health", async () => ({ status: "ok" }));
+
+  // The dashboard API exists only when a dashboard token is configured.
+  if (config.dashboardToken !== null) {
+    registerCaseApi(fastify, { token: config.dashboardToken, cases: options.cases, logger });
+  }
 
   // Never expose exception messages: TAC's /twiml catch block would otherwise
   // return `message: error.message`, and Fastify's default handler echoes

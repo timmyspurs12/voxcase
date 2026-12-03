@@ -2,40 +2,186 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
 import { CASES } from "../data/cases";
-import { DEMO_NOW_ISO, DEMO_TODAY } from "../data/demoClock";
+import { DEMO_NOW, DEMO_NOW_ISO, DEMO_TODAY } from "../data/demoClock";
 import { EVIDENCE_STATUS_LABELS, STATUS_LABELS, type CaseRecord, type CaseStatus } from "../types/case";
 import { applyEvidenceReceived } from "../selectors/evidence";
+import { isPhoneCase } from "../selectors/origin";
+import { fetchPhoneCases, type PhoneCaseError } from "../api/phoneCases";
+
+export type PhoneCaseStatus = "idle" | "loading" | "ready" | "error";
+
+/** State of the optional connection to the VoxCase server's phone intake cases. */
+export interface PhoneCaseState {
+  status: PhoneCaseStatus;
+  /** True while a dashboard token is held in memory. */
+  connected: boolean;
+  error: PhoneCaseError | null;
+  /** Records dropped because they were not well-formed phone cases. */
+  rejected: number;
+  /** References that clash with demonstration cases; never shown, never merged. */
+  collisions: string[];
+  /** When the current phone cases were loaded (real clock). */
+  loadedAt: Date | null;
+}
 
 interface CaseStoreValue {
+  /** Phone intake cases (if loaded) followed by the demonstration cases. */
   cases: CaseRecord[];
   getCase: (id: string) => CaseRecord | undefined;
+  /** Demonstration cases only. Phone cases are read-only and are never changed. */
   updateStatus: (id: string, status: CaseStatus) => void;
-  /** Mark an evidence item received or not received; request history is preserved. */
+  /** Mark an evidence item received or not received; request history is preserved. Demonstration cases only. */
   updateEvidence: (caseId: string, evidenceId: string, received: boolean) => void;
   counts: Record<CaseStatus, number>;
   openCount: number;
   attentionCases: CaseRecord[];
+  phone: PhoneCaseState;
+  /** Hold the dashboard token in memory (never in storage) and load phone cases. */
+  connectPhoneCases: (token: string) => void;
+  refreshPhoneCases: () => void;
+  /** Forget the token and remove phone cases from view. */
+  disconnectPhoneCases: () => void;
+  /** Reference clock for relative labels: the real clock for phone cases, the demo clock otherwise. */
+  clockFor: (caseId: string) => Date;
 }
 
 const CaseStoreContext = createContext<CaseStoreValue | null>(null);
 
-export function CaseProvider({ children }: { children: ReactNode }) {
-  const [cases, setCases] = useState<CaseRecord[]>(CASES);
+const DEMO_IDS: ReadonlySet<string> = new Set(CASES.map((c) => c.id));
+
+const IDLE: PhoneCaseState = {
+  status: "idle",
+  connected: false,
+  error: null,
+  rejected: 0,
+  collisions: [],
+  loadedAt: null,
+};
+
+interface CaseProviderProps {
+  children: ReactNode;
+  /** Real clock, injectable for tests. */
+  now?: () => Date;
+}
+
+const realNow = () => new Date();
+
+export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
+  // Demonstration cases are available synchronously, exactly as before.
+  const [demoCases, setCases] = useState<CaseRecord[]>(CASES);
+  const [phoneCases, setPhoneCases] = useState<CaseRecord[]>([]);
+  const [phone, setPhone] = useState<PhoneCaseState>(IDLE);
+
+  // The dashboard token lives only in this ref: not in state that could be
+  // serialised, not in localStorage, sessionStorage, cookies or the URL. It is
+  // gone after a page reload.
+  const tokenRef = useRef<string | null>(null);
+  const requestRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const load = useCallback(async () => {
+    const token = tokenRef.current;
+    if (!token) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const request = ++requestRef.current;
+    setPhone((prev) => ({ ...prev, status: "loading", connected: true, error: null }));
+
+    let result: Awaited<ReturnType<typeof fetchPhoneCases>>;
+    try {
+      result = await fetchPhoneCases(token, controller.signal);
+    } catch {
+      return; // Aborted by a newer request, a disconnect or unmount.
+    }
+    if (request !== requestRef.current) return;
+
+    if (!result.ok) {
+      // Stale phone cases are never kept: after a server restart the same
+      // reference can belong to a different caller.
+      setPhoneCases([]);
+      if (result.error === "unauthorized") tokenRef.current = null;
+      setPhone({
+        ...IDLE,
+        status: "error",
+        connected: tokenRef.current !== null,
+        error: result.error,
+      });
+      return;
+    }
+
+    const seen = new Set<string>();
+    const collisions: string[] = [];
+    const accepted: CaseRecord[] = [];
+    for (const c of result.cases) {
+      if (DEMO_IDS.has(c.id)) {
+        collisions.push(c.id);
+      } else if (!seen.has(c.id)) {
+        seen.add(c.id);
+        accepted.push(c);
+      } else {
+        collisions.push(c.id);
+      }
+    }
+    setPhoneCases(accepted);
+    setPhone({
+      status: "ready",
+      connected: true,
+      error: null,
+      rejected: result.rejected,
+      collisions,
+      loadedAt: now(),
+    });
+  }, [now]);
+
+  const connectPhoneCases = useCallback(
+    (token: string) => {
+      const trimmed = token.trim();
+      if (trimmed === "") return;
+      tokenRef.current = trimmed;
+      void load();
+    },
+    [load],
+  );
+
+  const refreshPhoneCases = useCallback(() => {
+    void load();
+  }, [load]);
+
+  const disconnectPhoneCases = useCallback(() => {
+    abortRef.current?.abort();
+    requestRef.current += 1;
+    tokenRef.current = null;
+    setPhoneCases([]);
+    setPhone(IDLE);
+  }, []);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const cases = useMemo(() => [...phoneCases, ...demoCases], [phoneCases, demoCases]);
 
   const getCase = useCallback(
     (id: string) => cases.find((c) => c.id === id),
     [cases],
   );
 
+  const phoneIds = useMemo(() => new Set(phoneCases.map((c) => c.id)), [phoneCases]);
+  const clockFor = useCallback(
+    (caseId: string) => (phoneIds.has(caseId) ? now() : DEMO_NOW),
+    [phoneIds, now],
+  );
+
   const updateStatus = useCallback((id: string, status: CaseStatus) => {
     setCases((prev) =>
       prev.map((c) =>
-        c.id === id && c.status !== status
+        c.id === id && !isPhoneCase(c) && c.status !== status
           ? {
               ...c,
               status,
@@ -60,7 +206,7 @@ export function CaseProvider({ children }: { children: ReactNode }) {
   const updateEvidence = useCallback((caseId: string, evidenceId: string, received: boolean) => {
     setCases((prev) =>
       prev.map((c) => {
-        if (c.id !== caseId) return c;
+        if (c.id !== caseId || isPhoneCase(c)) return c;
         const item = c.evidence.find((e) => e.id === evidenceId);
         if (!item || (item.status === "received") === received) return c;
         const next = applyEvidenceReceived(item, received);
@@ -105,6 +251,11 @@ export function CaseProvider({ children }: { children: ReactNode }) {
     counts,
     openCount,
     attentionCases,
+    phone,
+    connectPhoneCases,
+    refreshPhoneCases,
+    disconnectPhoneCases,
+    clockFor,
   };
 
   return <CaseStoreContext.Provider value={value}>{children}</CaseStoreContext.Provider>;

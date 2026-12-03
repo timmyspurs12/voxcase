@@ -2,11 +2,15 @@
  * Projection of a confirmed phone intake onto the frontend's CaseRecord model
  * (src/types/case.ts), reused rather than redefined.
  *
- * Some CaseRecord fields are required strings that a phone intake does not
- * collect. They are NOT filled with invented values; they are omitted from the
- * projection and listed in CASE_RECORD_FIELDS_NOT_COLLECTED. CaseRecord must
- * make them optional (or nullable) before phone cases can be shown in the
- * dashboard. See the M0 report for the proposed model change.
+ * This is the only shape that leaves the server (GET /api/cases). It is built
+ * field by field, so the Twilio Call SID, the draft version, raw field records
+ * and call outcomes can never be included by accident.
+ *
+ * Fields a phone intake does not collect (customer initials, customer ID,
+ * priority) are omitted, never invented; they are listed in
+ * CASE_RECORD_FIELDS_NOT_COLLECTED. The caller's confirmed state goes in
+ * `state`; the regulatory jurisdiction stays "Not yet determined" because
+ * nobody has determined it.
  */
 import type { CaseRecord, TimelineEvent, EvidenceItem } from "../../../src/types/case.js";
 import type { StoredCase } from "../storage/types.js";
@@ -15,12 +19,17 @@ import type { StoredCase } from "../storage/types.js";
 export const CASE_RECORD_FIELDS_NOT_COLLECTED = ["customerInitials", "customerId", "priority"] as const;
 export type CaseRecordFieldNotCollected = (typeof CASE_RECORD_FIELDS_NOT_COLLECTED)[number];
 
-export type PhoneCaseProjection = Omit<CaseRecord, CaseRecordFieldNotCollected | "verifiedFacts"> & {
+export type PhoneCaseProjection = Omit<CaseRecord, CaseRecordFieldNotCollected | "verifiedFacts" | "origin" | "state"> & {
+  readonly origin: "phone";
+  /** The state the caller confirmed. It is not a regulatory jurisdiction. */
+  readonly state: string;
   /** Always empty for phone intakes. */
   readonly verifiedFacts: [];
 };
 
 export const REGULATORY_ROUTE_NOT_DETERMINED = "Not yet determined.";
+/** A phone intake never determines the regulatory jurisdiction. */
+export const JURISDICTION_NOT_DETERMINED = "Not yet determined";
 
 /** Calendar date (YYYY-MM-DD) and ISO timestamp with offset in Africa/Lagos (UTC+1, no DST). */
 export function lagosDate(iso: string): string {
@@ -64,10 +73,14 @@ export function toPhoneCaseProjection(stored: StoredCase): PhoneCaseProjection {
 
   return {
     id: stored.id,
+    origin: "phone",
     category: requiredValue(stored, "category"),
     location: requiredValue(stored, "area"),
-    // The state the caller confirmed. It is not a determined regulatory jurisdiction.
-    jurisdiction: requiredValue(stored, "state"),
+    // The state the caller confirmed, kept apart from the regulatory jurisdiction.
+    state: requiredValue(stored, "state"),
+    jurisdiction: JURISDICTION_NOT_DETERMINED,
+    // The caller's own naming of the distribution company; not verified.
+    ...(f.discoAsReported ? { discoAsReported: f.discoAsReported.value } : {}),
     status: "Active",
     created,
     updated: created,

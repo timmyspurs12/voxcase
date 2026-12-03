@@ -9,18 +9,29 @@ import { SourceReferenceCard } from "../../components/data-display/SourceReferen
 import { ProvenanceTag } from "../../components/data-display/ProvenanceTag";
 import { ActivityTimeline, CaseTimeline } from "../../components/timeline/Timeline";
 import { ConfirmationDialog } from "../../components/feedback/ConfirmationDialog";
-import { ErrorState } from "../../components/feedback/ErrorState";
+import { ErrorState, WarningState } from "../../components/feedback/ErrorState";
+import { LoadingState } from "../../components/feedback/LoadingState";
 import { useCases } from "../../store/CaseStore";
 import { useToast } from "../../hooks/useToast";
 import { REGULATORY_RECORDS, SOURCE_REFERENCES, type SourceReference } from "../../data/regulatory";
 import { findRegulatoryRecord, toneFor } from "../../selectors/regulatory";
 import { selectCaseHistory } from "../../selectors/activity";
 import { formatDate } from "../../utils/format";
+import {
+  customerLabel,
+  isPhoneCase,
+  NOT_COLLECTED,
+  ORIGIN_LABELS,
+  PHONE_ERROR_TITLES,
+  PHONE_READ_ONLY_NOTE,
+  placeLabel,
+  PRIORITY_NOT_SET,
+} from "../../selectors/origin";
 import { CaseSection, CaseSubsection } from "./CaseSection";
 
 export function CaseDetailPage() {
   const { id = "" } = useParams();
-  const { getCase, updateStatus, updateEvidence } = useCases();
+  const { getCase, updateStatus, updateEvidence, phone, clockFor } = useCases();
   const { show } = useToast();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [source, setSource] = useState<SourceReference | null>(null);
@@ -28,27 +39,53 @@ export function CaseDetailPage() {
   const caseRecord = getCase(id);
 
   if (!caseRecord) {
+    if (phone.status === "loading") {
+      return (
+        <>
+          <PageHeader
+            title="Loading case…"
+            subtitle="Checking phone intake cases on the VoxCase server."
+            breadcrumb={[{ label: "Cases", to: "/cases" }, { label: id, mono: true }]}
+          />
+          <LoadingState rows={2} />
+        </>
+      );
+    }
     return (
       <>
         <PageHeader
           title="Case not found"
-          subtitle={`No demonstration case has the reference ${id}.`}
+          subtitle={`No case has the reference ${id}.`}
           breadcrumb={[{ label: "Cases", to: "/cases" }, { label: id, mono: true }]}
         />
         <ErrorState title="Check the reference and try again.">
+          {phone.status === "error" && phone.error ? (
+            <>
+              Phone intake cases are not loaded: {PHONE_ERROR_TITLES[phone.error].toLowerCase()}{" "}
+            </>
+          ) : !phone.connected ? (
+            <>
+              Phone intake cases appear only after you <Link to="/settings">connect to the VoxCase server</Link>.{" "}
+            </>
+          ) : null}
           <Link to="/cases">Return to the case list</Link>
         </ErrorState>
       </>
     );
   }
 
+  const phoneCase = isPhoneCase(caseRecord);
+
   const ev = evidenceCounts(caseRecord.evidence);
   const outstanding = ev.missing + ev.requested;
   const unknowns = caseRecord.timeline.filter((e) => e.provenance === "unknown");
-  const canMarkReady = caseRecord.status !== "Ready" && caseRecord.status !== "Documented";
-  const regRecord = findRegulatoryRecord(REGULATORY_RECORDS, caseRecord.jurisdiction);
+  const canMarkReady = !phoneCase && caseRecord.status !== "Ready" && caseRecord.status !== "Documented";
+  // Phone cases never get a demonstration regulatory record: their regulator
+  // has not been determined, and the caller's state is not a jurisdiction.
+  const regRecord = phoneCase ? undefined : findRegulatoryRecord(REGULATORY_RECORDS, caseRecord.jurisdiction);
 
   function confirmReady() {
+    if (phoneCase) return;
     updateStatus(id, "Ready");
     setConfirmOpen(false);
     show(`${id} marked ready for review`);
@@ -61,20 +98,32 @@ export function CaseDetailPage() {
         titleAside={<CaseStatusBadge status={caseRecord.status} />}
         subtitle={
           <>
-            <span className="mono">{caseRecord.id}</span> · {caseRecord.location}, {caseRecord.jurisdiction} · Opened{" "}
-            {formatDate(caseRecord.created)}
+            {phoneCase ? `${ORIGIN_LABELS.phone} · ` : null}
+            <span className="mono">{caseRecord.id}</span> · {placeLabel(caseRecord)} · Opened {formatDate(caseRecord.created)}
           </>
         }
         breadcrumb={[{ label: "Cases", to: "/cases" }, { label: caseRecord.id, mono: true }]}
         actions={
-          <>
-            <ButtonLink to={`/documents?case=${caseRecord.id}`} variant="alt">
-              Preview letter
-            </ButtonLink>
-            {canMarkReady ? <Button onClick={() => setConfirmOpen(true)}>Mark ready for review</Button> : null}
-          </>
+          phoneCase ? (
+            <Button disabled aria-describedby="phone-read-only">
+              Mark ready for review
+            </Button>
+          ) : (
+            <>
+              <ButtonLink to={`/documents?case=${caseRecord.id}`} variant="alt">
+                Preview letter
+              </ButtonLink>
+              {canMarkReady ? <Button onClick={() => setConfirmOpen(true)}>Mark ready for review</Button> : null}
+            </>
+          )
         }
       />
+      {phoneCase ? (
+        <WarningState>
+          <span id="phone-read-only">{PHONE_READ_ONLY_NOTE}</span> Complaint letters are not available for phone intake
+          cases yet.
+        </WarningState>
+      ) : null}
 
       <div className="case-sections">
         {/* 01 — Case overview and complaint summary */}
@@ -83,18 +132,48 @@ export function CaseDetailPage() {
             <div>
               <dt>Customer</dt>
               <dd>
-                {caseRecord.customerInitials} <span className="mono muted">{caseRecord.customerId}</span>
+                {customerLabel(caseRecord)}
+                {caseRecord.customerId ? (
+                  <>
+                    {" "}
+                    <span className="mono muted">{caseRecord.customerId}</span>
+                  </>
+                ) : null}
               </dd>
             </div>
             <div>
               <dt>Location</dt>
-              <dd>
-                {caseRecord.location}, {caseRecord.jurisdiction}
-              </dd>
+              <dd>{placeLabel(caseRecord)}</dd>
             </div>
+            {phoneCase ? (
+              <>
+                <div>
+                  <dt>State</dt>
+                  <dd>
+                    {caseRecord.state ?? NOT_COLLECTED} <ProvenanceTag provenance="confirmed" />
+                  </dd>
+                </div>
+                <div>
+                  <dt>Regulatory jurisdiction</dt>
+                  <dd>{caseRecord.jurisdiction}</dd>
+                </div>
+                <div>
+                  <dt>Distribution company, as named by the caller</dt>
+                  <dd>
+                    {caseRecord.discoAsReported ? (
+                      <>
+                        {caseRecord.discoAsReported} <ProvenanceTag provenance="confirmed" />
+                      </>
+                    ) : (
+                      "Not given"
+                    )}
+                  </dd>
+                </div>
+              </>
+            ) : null}
             <div>
               <dt>Priority</dt>
-              <dd>{caseRecord.priority}</dd>
+              <dd>{caseRecord.priority ?? PRIORITY_NOT_SET}</dd>
             </div>
             <div>
               <dt>Last updated</dt>
@@ -173,13 +252,20 @@ export function CaseDetailPage() {
               <b>{ev.missing}</b> missing
             </span>
           </p>
-          <EvidenceChecklist
-            items={caseRecord.evidence}
-            onChange={(evidenceId, received) => {
-              updateEvidence(caseRecord.id, evidenceId, received);
-              show(received ? "Evidence marked received" : "Evidence marked not received");
-            }}
-          />
+          {phoneCase ? (
+            <EvidenceChecklist items={caseRecord.evidence} readOnly />
+          ) : (
+            <EvidenceChecklist
+              items={caseRecord.evidence}
+              onChange={(evidenceId, received) => {
+                updateEvidence(caseRecord.id, evidenceId, received);
+                show(received ? "Evidence marked received" : "Evidence marked not received");
+              }}
+            />
+          )}
+          {phoneCase && caseRecord.evidence.length === 0 ? (
+            <p className="muted">The caller did not mention any evidence.</p>
+          ) : null}
           {unknowns.length > 0 ? (
             <CaseSubsection title="Still not known">
               <ul className="fact-list">
@@ -205,6 +291,8 @@ export function CaseDetailPage() {
             <p className="route-text">{caseRecord.regulatoryRoute}</p>
             {regRecord ? (
               <span className={`badge badge-${toneFor(regRecord.confidence)}`}>{regRecord.confidence}</span>
+            ) : phoneCase ? (
+              <span className="badge badge-unverified">Not determined</span>
             ) : (
               <span className="badge badge-unverified">No record</span>
             )}
@@ -212,17 +300,26 @@ export function CaseDetailPage() {
           <p className="muted">
             {regRecord
               ? `${regRecord.state}: ${regRecord.authority}, ${regRecord.transition.toLowerCase()}. Last checked: ${regRecord.lastChecked}.`
-              : `The demonstration data has no regulatory record for ${caseRecord.jurisdiction}.`}{" "}
+              : phoneCase
+                ? "No regulator has been identified for this phone intake case. The state the caller gave is not used to look up a regulatory record."
+                : `The demonstration data has no regulatory record for ${caseRecord.jurisdiction}.`}{" "}
             <Link to="/regulatory" className="text-link">
               All regulatory records
             </Link>
           </p>
           <CaseSubsection title="Source references">
-            <div className="source-list">
-              {SOURCE_REFERENCES.map((s) => (
-                <SourceReferenceCard key={s.title} source={s} onSelect={setSource} />
-              ))}
-            </div>
+            {phoneCase ? (
+              // The demonstration source references are not sources for this case.
+              <p className="muted">
+                No case-specific regulatory sources have been identified for this phone intake case yet.
+              </p>
+            ) : (
+              <div className="source-list">
+                {SOURCE_REFERENCES.map((s) => (
+                  <SourceReferenceCard key={s.title} source={s} onSelect={setSource} />
+                ))}
+              </div>
+            )}
           </CaseSubsection>
         </CaseSection>
 
@@ -245,7 +342,11 @@ export function CaseDetailPage() {
             </ol>
           </CaseSubsection>
           <CaseSubsection title="Case history">
-            <ActivityTimeline items={selectCaseHistory(caseRecord)} showCase={false} />
+            <ActivityTimeline
+              items={selectCaseHistory(caseRecord)}
+              showCase={false}
+              clock={(entry) => clockFor(entry.caseId)}
+            />
           </CaseSubsection>
         </CaseSection>
       </div>

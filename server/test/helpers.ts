@@ -43,6 +43,7 @@ export const TEST_CONFIG: ServerConfig = {
   host: "127.0.0.1",
   port: 0,
   logLevel: "trace",
+  dashboardToken: null,
 };
 
 /** Twilio's request-signing algorithm, implemented independently for tests. */
@@ -86,14 +87,14 @@ export function newCallSid(): string {
 }
 
 export async function startTestApp(
-  options: { engine?: ConversationEngine; engineTimeoutMs?: number; now?: () => Date } = {},
+  options: { engine?: ConversationEngine; engineTimeoutMs?: number; now?: () => Date; dashboardToken?: string | null } = {},
 ): Promise<TestApp> {
   const logs = createLogCapture();
   const logger = createAppLogger({ level: "trace", destination: logs });
   const repo = new InMemoryRepository();
   const engine = options.engine ?? new FakeConversationEngine();
   const app = await createVoxcaseApp({
-    config: TEST_CONFIG,
+    config: { ...TEST_CONFIG, dashboardToken: options.dashboardToken ?? null },
     logger,
     engine,
     cases: repo,

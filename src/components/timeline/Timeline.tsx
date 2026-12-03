@@ -42,8 +42,20 @@ export function CaseTimeline({ events }: { events: TimelineEvent[] }) {
   return <Timeline label="Case chronology" items={items} />;
 }
 
-/** Activity feed / case history. `showCase` links each entry to its case. */
-export function ActivityTimeline({ items, showCase = true }: { items: ActivityEntry[]; showCase?: boolean }) {
+/**
+ * Activity feed / case history. `showCase` links each entry to its case.
+ * `clock` gives the reference time for relative labels ("Today"); it defaults
+ * to the demo clock, and phone intake entries are given the real clock.
+ */
+export function ActivityTimeline({
+  items,
+  showCase = true,
+  clock,
+}: {
+  items: ActivityEntry[];
+  showCase?: boolean;
+  clock?: (entry: ActivityEntry) => Date;
+}) {
   return (
     <Timeline
       label={showCase ? "Recent activity" : "Case history"}
@@ -61,7 +73,7 @@ export function ActivityTimeline({ items, showCase = true }: { items: ActivityEn
                 {" · "}
               </>
             ) : null}
-            <time dateTime={a.at}>{formatRelativeDateTime(a.at)}</time>
+            <time dateTime={a.at}>{formatRelativeDateTime(a.at, clock?.(a))}</time>
           </>
         ),
       }))}

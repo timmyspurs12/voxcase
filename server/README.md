@@ -17,8 +17,40 @@ Telephone-intake backend for VoxCase, built on
 | `POST /conversation-relay-callback` | Session-ended callback (`<Connect action>`), answered with `<Hangup/>` | `X-Twilio-Signature` + AccountSid check (SDK) |
 | `POST /twilio/call-events/*`, `POST /webhook` | Registered by the SDK; not used by the intake | `X-Twilio-Signature` (SDK) |
 | `GET /health` | Liveness, returns `{"status":"ok"}` | none, exposes nothing |
+| `GET /api/cases` | Read-only list of confirmed phone cases for the dashboard (only when `DASHBOARD_TOKEN` is set) | `Authorization: Bearer <DASHBOARD_TOKEN>` |
 
 There is no setting to disable signature validation.
+
+### Dashboard API (`GET /api/cases`)
+
+- **Off unless configured.** Without `DASHBOARD_TOKEN` the route is not
+  registered at all (404). There is no unauthenticated way to read cases.
+- **Token rules.** At least 32 printable ASCII characters with no spaces; a
+  shorter or malformed value stops the server with a configuration error that
+  names the variable but never prints the value. Compared in constant time.
+  Generate one with, for example, `node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`.
+- **Header only.** The token is accepted only in the `Authorization` header.
+  Any request with a query string is rejected (400) before authentication, so
+  a token can never be passed in a URL.
+- **Safe projection only.** The response is `{ "cases": [...] }`, each item a
+  `CaseRecord` built by `toPhoneCaseProjection()` with `origin: "phone"`:
+  no Twilio Call SID, draft version, raw field records or call outcomes.
+  `verifiedFacts` is always empty. The caller's confirmed state is in `state`;
+  `jurisdiction` and `regulatoryRoute` stay "Not yet determined".
+  Customer initials, customer ID and priority are not collected and are omitted.
+- **Read-only.** There are no write endpoints. Status or evidence changes for
+  phone cases are not possible from the dashboard yet.
+- `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, no CORS headers
+  (the dashboard reaches the API through a same-origin proxy).
+- Logs record only status codes, counts and case references; never the token,
+  the `Authorization` header or case content.
+
+> **Data loss warning.** Cases are held in memory (`InMemoryRepository`) and
+> are **lost whenever the server stops or restarts**. Case numbers then start
+> again at `VC-3001`, so a reference already given to one caller can be
+> given to a different caller after a restart. The dashboard drops phone cases
+> whenever a load fails, but this storage is not acceptable for real callers;
+> durable storage must come first.
 
 ### Intake rules (enforced by the server, not by any AI)
 
@@ -60,6 +92,27 @@ npm start           # reads server/.env if present (see .env.example)
 Tests sign requests locally with a fake auth token. WebSocket tests use a
 **local simulation** of the ConversationRelay protocol, not Twilio.
 
+## Local development with the dashboard
+
+Expect an empty list locally: no real call can reach this server on a trial
+Twilio account, the tests' simulated calls run against their own in-process
+servers, and no sample or seed cases are created.
+
+1. In `server/.env` (ignored by Git; start from `.env.example`), set the
+   Twilio variables (placeholder values are enough for local work: nothing
+   here calls Twilio) and a `DASHBOARD_TOKEN` of at least 32 characters.
+2. Terminal 1: `cd server && npm run build && npm start` (listens on port 8000).
+3. Terminal 2: from the repository root, `npm run dev`. Vite forwards `/api`
+   to `http://127.0.0.1:8000`; set `VOXCASE_API_TARGET` to use another
+   address. The proxy only forwards requests and never adds the token.
+4. Open the dashboard, go to **Settings**, and enter the dashboard token. It
+   is kept in that browser tab's memory only (not in localStorage,
+   sessionStorage, cookies or the URL) and must be entered again after a
+   reload.
+
+If the server is unreachable or rejects the token, the dashboard shows an
+error and keeps showing the demonstration cases.
+
 ## Before a real call is possible
 
 1. An upgraded (paid) Twilio account: trial accounts replace `<ConversationRelay>` with a spoken notice.
@@ -67,4 +120,4 @@ Tests sign requests locally with a fake auth token. WebSocket tests use a
 3. A voice-capable Twilio number (Twilio has no Nigerian voice numbers).
 4. An always-on public HTTPS/WSS host for this server.
 5. A real conversation engine adapter (paid AI API) replacing `FakeConversationEngine`.
-6. Durable storage replacing `InMemoryRepository`.
+6. Durable storage replacing `InMemoryRepository` (case numbers that survive restarts).

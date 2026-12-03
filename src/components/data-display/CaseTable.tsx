@@ -4,6 +4,7 @@ import { useCases } from "../../store/CaseStore";
 import { useToast } from "../../hooks/useToast";
 import type { CaseRecord } from "../../types/case";
 import { formatDateShort } from "../../utils/format";
+import { customerLabel, isPhoneCase, ORIGIN_LABELS, placeLabel } from "../../selectors/origin";
 import { Icon } from "../icons";
 import { CaseStatusBadge } from "./CaseStatusBadge";
 import { EmptyState } from "../feedback/EmptyState";
@@ -73,7 +74,11 @@ function CaseActions({ caseRecord }: { caseRecord: CaseRecord }) {
         <button type="button" role="menuitem" onClick={copyRef}>
           Copy reference
         </button>
-        {caseRecord.status !== "Ready" && caseRecord.status !== "Documented" ? (
+        {isPhoneCase(caseRecord) ? (
+          <button type="button" role="menuitem" disabled aria-disabled="true">
+            Mark ready: not available for phone cases
+          </button>
+        ) : caseRecord.status !== "Ready" && caseRecord.status !== "Documented" ? (
           <button type="button" role="menuitem" onClick={markReady}>
             Mark ready for review
           </button>
@@ -107,9 +112,15 @@ export function CaseRow({ caseRecord }: { caseRecord: CaseRecord }) {
       </td>
       <td className="cell-complaint">
         <b>{caseRecord.category}</b>
-        <small>
-          {caseRecord.customerInitials} · {caseRecord.location}
-        </small>
+        {isPhoneCase(caseRecord) ? (
+          <small>
+            {ORIGIN_LABELS.phone} · {placeLabel(caseRecord)}
+          </small>
+        ) : (
+          <small>
+            {customerLabel(caseRecord)} · {caseRecord.location}
+          </small>
+        )}
       </td>
       <td className="cell-juris" data-label="Jurisdiction">
         {caseRecord.jurisdiction}
