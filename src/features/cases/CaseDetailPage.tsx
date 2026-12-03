@@ -308,11 +308,18 @@ export function CaseDetailPage() {
             </Link>
           </p>
           <CaseSubsection title="Source references">
-            <div className="source-list">
-              {SOURCE_REFERENCES.map((s) => (
-                <SourceReferenceCard key={s.title} source={s} onSelect={setSource} />
-              ))}
-            </div>
+            {phoneCase ? (
+              // The demonstration source references are not sources for this case.
+              <p className="muted">
+                No case-specific regulatory sources have been identified for this phone intake case yet.
+              </p>
+            ) : (
+              <div className="source-list">
+                {SOURCE_REFERENCES.map((s) => (
+                  <SourceReferenceCard key={s.title} source={s} onSelect={setSource} />
+                ))}
+              </div>
+            )}
           </CaseSubsection>
         </CaseSection>
 

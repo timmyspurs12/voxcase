@@ -20,6 +20,79 @@ describe("parsePhoneCase", () => {
     expect(parsed).not.toHaveProperty("priority");
   });
 
+  it("a correctly projected phone case passes with its values intact", () => {
+    const parsed = parsePhoneCase(phoneCaseJson());
+    expect(parsed).toEqual({
+      id: "VC-3001",
+      origin: "phone",
+      category: "Disputed bill",
+      location: "Lekki",
+      state: "Lagos",
+      jurisdiction: "Not yet determined",
+      discoAsReported: "Eko",
+      status: "Active",
+      created: "2026-12-05",
+      updated: "2026-12-05",
+      nextAction: "Review phone intake",
+      reportedSummary: "My November bill is twice the usual amount",
+      confirmedFacts: ["Type of problem: Disputed bill", "State: Lagos", "Area: Lekki"],
+      verifiedFacts: [],
+      timeline: [{ date: "2026-12-05", title: "Phone intake confirmed by caller", provenance: "recorded" }],
+      evidence: [{ id: "e1", label: "November bill", status: "missing", hint: "Mentioned on the call; not yet received" }],
+      recommendedActions: [
+        "Review the confirmed phone intake.",
+        "Determine the regulatory route before preparing any submission.",
+      ],
+      regulatoryRoute: "Not yet determined.",
+      activity: [{ title: "Phone intake confirmed by caller", caseId: "VC-3001", at: "2026-12-05T10:40:00+01:00" }],
+    });
+    // Optional parts of a projection may be absent.
+    expect(parsePhoneCase(phoneCaseJson({ discoAsReported: undefined, evidence: [] }))).not.toBeNull();
+  });
+
+  it("requires a non-empty state", () => {
+    for (const state of [undefined, "", "   ", null, 7]) {
+      expect(parsePhoneCase(phoneCaseJson({ state })), String(state)).toBeNull();
+    }
+  });
+
+  it("rejects any jurisdiction other than \"Not yet determined\", including the state supplied as jurisdiction", () => {
+    for (const jurisdiction of ["Lagos", "Lagos State", "Federal", "", "Not yet determined.", "not yet determined", undefined]) {
+      expect(parsePhoneCase(phoneCaseJson({ jurisdiction })), String(jurisdiction)).toBeNull();
+    }
+  });
+
+  it("rejects a purported regulatory route", () => {
+    for (const regulatoryRoute of [
+      "Lagos State Electricity Regulatory Commission",
+      "NERC Forum Office, Lagos",
+      "Not yet determined",
+      "",
+      undefined,
+    ]) {
+      expect(parsePhoneCase(phoneCaseJson({ regulatoryRoute })), String(regulatoryRoute)).toBeNull();
+    }
+  });
+
+  it("rejects a phone case that is not Active", () => {
+    for (const status of ["Awaiting", "Ready", "Documented"]) {
+      expect(parsePhoneCase(phoneCaseJson({ status })), status).toBeNull();
+    }
+  });
+
+  it("accepts only evidence the caller mentioned (missing), never received or requested", () => {
+    const item = { id: "e1", label: "November bill" };
+    expect(parsePhoneCase(phoneCaseJson({ evidence: [{ ...item, status: "received" }] }))).toBeNull();
+    expect(parsePhoneCase(phoneCaseJson({ evidence: [{ ...item, status: "requested" }] }))).toBeNull();
+    expect(parsePhoneCase(phoneCaseJson({ evidence: [{ ...item, status: "missing", requestedFromCustomer: true }] }))).toBeNull();
+    expect(
+      parsePhoneCase(phoneCaseJson({ evidence: [{ ...item, status: "missing" }, { id: "e2", label: "Receipt", status: "received" }] })),
+    ).toBeNull();
+    expect(parsePhoneCase(phoneCaseJson({ evidence: [{ ...item, status: "missing" }] }))?.evidence).toEqual([
+      { ...item, status: "missing" },
+    ]);
+  });
+
   it("requires origin to be exactly \"phone\"", () => {
     for (const origin of [undefined, "demo", "Phone", "", null]) {
       expect(parsePhoneCase(phoneCaseJson({ origin })), String(origin)).toBeNull();

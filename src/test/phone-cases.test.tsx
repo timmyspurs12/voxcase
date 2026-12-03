@@ -142,12 +142,31 @@ describe("connecting with a dashboard token", () => {
     expect(document.body.textContent).not.toMatch(/\bundefined\b/);
   });
 
-  it("never attaches a demo regulatory record, even if a phone case's jurisdiction matches a demo state", async () => {
+  it("rejects a malformed phone case whose state is supplied as its jurisdiction instead of displaying it", async () => {
     const { router } = await renderConnected({ cases: [phoneCaseJson({ jurisdiction: "Lagos" })] });
+    expect(within(main()).getByText(/1 record was not shown/)).toBeTruthy();
+    expect(within(main()).getByText(/0 phone intake cases loaded/)).toBeTruthy();
+    await go(router, "/cases");
+    expect(within(main()).queryByRole("link", { name: "VC-3001" })).toBeNull();
+    expect(within(main()).getByText(/^Showing 10 of 10 demo cases/)).toBeTruthy();
     await go(router, "/cases/VC-3001");
-    expect(within(main()).getByText("Not determined")).toBeTruthy();
+    expect(within(main()).getByText("No case has the reference VC-3001.")).toBeTruthy();
     expect(within(main()).queryByText(/State regulator \(demo\)/)).toBeNull();
-    expect(within(main()).queryByText(/Last checked/)).toBeNull();
+  });
+
+  it("does not present the demonstration source references as sources for a phone case", async () => {
+    const { router } = await renderConnected();
+    await go(router, "/cases/VC-3001");
+    expect(
+      within(main()).getByText("No case-specific regulatory sources have been identified for this phone intake case yet."),
+    ).toBeTruthy();
+    expect(within(main()).queryByText(/Regulator transition notice \(demo\)/)).toBeNull();
+    expect(within(main()).queryByText(/State regulator contact page \(demo\)/)).toBeNull();
+
+    // Demonstration cases keep their source references.
+    await go(router, "/cases/VC-2041");
+    expect(within(main()).getByText(/Regulator transition notice \(demo\)/)).toBeTruthy();
+    expect(within(main()).queryByText(/No case-specific regulatory sources/)).toBeNull();
   });
 
   it("phone case history uses the real clock; demonstration activity keeps the demo clock", async () => {

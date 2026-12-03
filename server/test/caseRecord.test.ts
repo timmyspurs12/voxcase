@@ -7,6 +7,10 @@ import {
   lagosIso,
 } from "../src/intake/caseRecord.js";
 import type { StoredCase } from "../src/storage/types.js";
+import {
+  PHONE_JURISDICTION_NOT_DETERMINED,
+  PHONE_REGULATORY_ROUTE_NOT_DETERMINED,
+} from "../../src/types/case.js";
 
 const stored: StoredCase = {
   id: "VC-3001",
@@ -84,6 +88,21 @@ describe("CaseRecord projection", () => {
     const { discoAsReported: _omit, ...fields } = stored.fields;
     const without = toPhoneCaseProjection({ ...stored, fields });
     expect("discoAsReported" in without).toBe(false);
+  });
+
+  it("matches the dashboard's phone-case validation contract", () => {
+    // src/api/phoneCases.ts rejects anything else; keep the two in step.
+    expect(JURISDICTION_NOT_DETERMINED).toBe(PHONE_JURISDICTION_NOT_DETERMINED);
+    expect(REGULATORY_ROUTE_NOT_DETERMINED).toBe(PHONE_REGULATORY_ROUTE_NOT_DETERMINED);
+    expect(projection.origin).toBe("phone");
+    expect(projection.status).toBe("Active");
+    expect(projection.state.trim()).not.toBe("");
+    for (const item of projection.evidence) {
+      expect(item.status).toBe("missing");
+      expect(item.requestedFromCustomer).toBeUndefined();
+    }
+    expect(projection.timeline.every((e) => e.provenance !== "verified")).toBe(true);
+    expect(projection.activity.every((a) => a.caseId === projection.id)).toBe(true);
   });
 
   it("formats Lagos timestamps with a +01:00 offset", () => {

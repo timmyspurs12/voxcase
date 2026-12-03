@@ -1,9 +1,9 @@
 import {
-  STATUS_ORDER,
+  PHONE_JURISDICTION_NOT_DETERMINED,
+  PHONE_REGULATORY_ROUTE_NOT_DETERMINED,
   type ActivityEntry,
   type CaseRecord,
   type EvidenceItem,
-  type EvidenceStatus,
   type Provenance,
   type TimelineEvent,
 } from "../types/case";
@@ -16,8 +16,8 @@ import {
  * - The dashboard token is passed in by the caller (held in memory by the
  *   case store) and sent only in the Authorization header. It is never put in
  *   a URL, a cookie, browser storage or a build-time variable.
- * - Every record is validated before it reaches the store. Anything that is
- *   not a well-formed phone case (origin "phone", no verified facts) is
+ * - Every record is validated before it reaches the store against what the
+ *   server's phone intake projection can honestly contain. Anything else is
  *   dropped, and only the fields a phone intake provides are kept.
  */
 
@@ -31,8 +31,6 @@ export type PhoneCasesResult =
 
 const ID_PATTERN = /^VC-\d{4,}$/;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const STATUSES: readonly string[] = STATUS_ORDER;
-const EVIDENCE_STATUSES: readonly EvidenceStatus[] = ["received", "requested", "missing"];
 /** A phone case can never carry "verified" provenance: nothing on a call is independently checked. */
 const PHONE_PROVENANCE: readonly Provenance[] = ["reported", "confirmed", "unknown", "recorded"];
 
@@ -77,19 +75,18 @@ function parseTimelineEvent(value: unknown): TimelineEvent | null {
   };
 }
 
+/**
+ * Evidence on a phone case is only ever something the caller mentioned. The
+ * projection cannot claim it was received or that VoxCase requested it, so
+ * only "missing" items with no request on record are accepted.
+ */
 function parseEvidence(value: unknown): EvidenceItem | null {
   if (!isObject(value)) return null;
   const { id, label, status, hint, requestedFromCustomer } = value;
   if (!isNonEmptyString(id) || !isNonEmptyString(label) || !optionalString(hint)) return null;
-  if (!EVIDENCE_STATUSES.includes(status as EvidenceStatus)) return null;
-  if (!(requestedFromCustomer === undefined || typeof requestedFromCustomer === "boolean")) return null;
-  return {
-    id,
-    label,
-    status: status as EvidenceStatus,
-    ...(hint !== undefined ? { hint } : {}),
-    ...(requestedFromCustomer !== undefined ? { requestedFromCustomer } : {}),
-  };
+  if (status !== "missing") return null;
+  if (!(requestedFromCustomer === undefined || requestedFromCustomer === false)) return null;
+  return { id, label, status: "missing", ...(hint !== undefined ? { hint } : {}) };
 }
 
 function parseActivity(value: unknown, caseId: string): ActivityEntry | null {
@@ -113,10 +110,20 @@ function parseAll<T>(values: unknown, parse: (value: unknown) => T | null): T[] 
 
 /**
  * Validate one record from the API. Returns null for anything that is not a
- * well-formed phone case. Unknown keys (for example a Call SID, should a
- * future server version ever send one) are discarded, and fields a phone
- * intake does not collect (customer initials, customer ID, priority) are
- * never taken from the response.
+ * well-formed phone case as the current read-only implementation defines it:
+ *
+ * - origin is exactly "phone" and verifiedFacts is present and empty;
+ * - state (the caller-confirmed state) is a non-empty string;
+ * - jurisdiction is "Not yet determined" and regulatoryRoute is
+ *   "Not yet determined.": a phone intake never determines a regulator, so a
+ *   record claiming one (for example the state supplied as jurisdiction) is
+ *   rejected rather than displayed;
+ * - status is "Active": phone cases cannot change status yet;
+ * - evidence items are "missing" only; no timeline entry is "verified".
+ *
+ * Unknown keys (for example a Call SID, should a future server version ever
+ * send one) are discarded, and fields a phone intake does not collect
+ * (customer initials, customer ID, priority) are never taken from the response.
  */
 export function parsePhoneCase(value: unknown): CaseRecord | null {
   if (!isObject(value)) return null;
@@ -126,14 +133,17 @@ export function parsePhoneCase(value: unknown): CaseRecord | null {
   if (!isString(v.id) || !ID_PATTERN.test(v.id)) return null;
   const id = v.id;
 
-  for (const key of ["category", "location", "jurisdiction", "nextAction", "reportedSummary", "regulatoryRoute"] as const) {
+  for (const key of ["category", "location", "nextAction", "reportedSummary"] as const) {
     if (!isNonEmptyString(v[key])) return null;
   }
-  if (!STATUSES.includes(v.status as string)) return null;
+  if (!isNonEmptyString(v.state)) return null;
+  if (v.jurisdiction !== PHONE_JURISDICTION_NOT_DETERMINED) return null;
+  if (v.regulatoryRoute !== PHONE_REGULATORY_ROUTE_NOT_DETERMINED) return null;
+  if (v.status !== "Active") return null;
   if (!isString(v.created) || !DATE_PATTERN.test(v.created)) return null;
   if (!isString(v.updated) || !DATE_PATTERN.test(v.updated)) return null;
   if (!isStringArray(v.confirmedFacts) || !isStringArray(v.recommendedActions)) return null;
-  if (!optionalString(v.state) || !optionalString(v.discoAsReported)) return null;
+  if (!optionalString(v.discoAsReported)) return null;
 
   const timeline = parseAll(v.timeline, parseTimelineEvent);
   const evidence = parseAll(v.evidence, parseEvidence);
@@ -145,10 +155,10 @@ export function parsePhoneCase(value: unknown): CaseRecord | null {
     origin: "phone",
     category: v.category as string,
     location: v.location as string,
-    ...(isNonEmptyString(v.state) ? { state: v.state } : {}),
-    jurisdiction: v.jurisdiction as string,
+    state: v.state,
+    jurisdiction: PHONE_JURISDICTION_NOT_DETERMINED,
     ...(isNonEmptyString(v.discoAsReported) ? { discoAsReported: v.discoAsReported } : {}),
-    status: v.status as CaseRecord["status"],
+    status: "Active",
     created: v.created,
     updated: v.updated,
     nextAction: v.nextAction as string,
@@ -158,7 +168,7 @@ export function parsePhoneCase(value: unknown): CaseRecord | null {
     timeline,
     evidence,
     recommendedActions: [...v.recommendedActions],
-    regulatoryRoute: v.regulatoryRoute as string,
+    regulatoryRoute: PHONE_REGULATORY_ROUTE_NOT_DETERMINED,
     activity,
   };
 }

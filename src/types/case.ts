@@ -116,6 +116,13 @@ export const STATUS_LABELS: Record<CaseStatus, string> = {
   Documented: "Documented",
 };
 
+/**
+ * Values a phone intake case always carries until someone determines its
+ * regulator. Must match server/src/intake/caseRecord.ts (checked by a server test).
+ */
+export const PHONE_JURISDICTION_NOT_DETERMINED = "Not yet determined";
+export const PHONE_REGULATORY_ROUTE_NOT_DETERMINED = "Not yet determined.";
+
 export const STATUS_ORDER: CaseStatus[] = ["Active", "Awaiting", "Ready", "Documented"];
 
 export const EVIDENCE_STATUS_LABELS: Record<EvidenceStatus, string> = {
