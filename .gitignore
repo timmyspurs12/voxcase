@@ -22,3 +22,28 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Environment files and secrets (never commit). Templates stay tracked.
+.env
+.env.*
+!.env.example
+server/.env
+server/.env.*
+!server/.env.example
+
+# Local data and databases (no customer data in Git)
+server/data/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-journal
+*-wal
+*-shm
+
+# Generated and temporary files
+*.tsbuildinfo
+server/dist/
+.tmp/
+tmp/
+*.log
