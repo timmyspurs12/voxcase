@@ -62,7 +62,7 @@ export function VoiceIntakePage() {
                   <>
                     <p>
                       <b>The agent is ready.</b> When you start the simulated call, the agent greets the caller, asks
-                      which state they are calling from, and records each fact with how sure it is.
+                      which state they are calling from, and notes each fact and how certain it is.
                     </p>
                     <p className="muted">The transcript appears here once the call connects.</p>
                   </>

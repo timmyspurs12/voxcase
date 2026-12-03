@@ -19,7 +19,12 @@ describe("Voice intake state machine", () => {
     expect((button("Mute") as HTMLButtonElement).disabled).toBe(true);
     expect((button("End call") as HTMLButtonElement).disabled).toBe(true);
     expect(within(main()).queryByText(/Which state are you calling from/)).toBeNull();
-    expect(within(main()).getByText(/The agent is ready/)).toBeTruthy();
+    const ready = within(main()).getByText(/The agent is ready/).closest("p")!;
+    expect(ready.textContent).toBe(
+      "The agent is ready. When you start the simulated call, the agent greets the caller, asks which state they are calling from, and notes each fact and how certain it is.",
+    );
+    // "Record" is kept for audio recording only; no audio is recorded here.
+    expect(ready.textContent).not.toMatch(/record/i);
     expect(within(main()).getByText("Testing only")).toBeTruthy();
     expect((button("Fail the call") as HTMLButtonElement).disabled).toBe(true);
   });
