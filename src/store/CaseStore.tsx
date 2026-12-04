@@ -54,6 +54,12 @@ export interface PhoneCaseState {
    * and on disconnect. Holds no caller data.
    */
   savedNotReloaded: SavedNotReloaded | null;
+  /**
+   * The status change being processed in this tab, if any: from before its
+   * POST is sent until the outcome is settled (a refusal that needs no
+   * reload, or a reload that completes). Only one runs at a time.
+   */
+  statusChangeInFlight: { caseId: string } | null;
 }
 
 /** A status change the server saved. */
@@ -83,7 +89,11 @@ export type ReloadOutcome = "loaded" | "failed" | "pending";
  * server whatever `reload` says; a failed or pending reload is never a failed
  * change.
  */
-export type PhoneStatusChangeOutcome = (Extract<StatusChangeResult, { ok: true }> & { reload: ReloadOutcome }) | Extract<StatusChangeResult, { ok: false }>;
+export type PhoneStatusChangeOutcome =
+  | (Extract<StatusChangeResult, { ok: true }> & { reload: ReloadOutcome })
+  | Extract<StatusChangeResult, { ok: false }>
+  /** Another status change in this tab is unresolved: nothing was sent. */
+  | { ok: false; error: "in_progress" };
 
 interface CaseStoreValue {
   /** Phone intake cases (if loaded) followed by the demonstration cases. */
@@ -134,6 +144,7 @@ const IDLE: PhoneCaseState = {
   statusChanges: null,
   reviewTokenHeld: false,
   savedNotReloaded: null,
+  statusChangeInFlight: null,
 };
 
 interface CaseProviderProps {
@@ -163,6 +174,25 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
   const abortRef = useRef<AbortController | null>(null);
   // The last saved status change not yet followed by a completed, successful reload.
   const savedRef = useRef<SavedChange | null>(null);
+  // Synchronous lock for status changes in this tab (mirrored in
+  // phone.statusChangeInFlight for the UI). Taken before the POST is sent;
+  // released when a refusal needs no reload, or when a reload completes
+  // (successfully or not). A superseded reload never releases it: the
+  // replacement does. A disabled button alone cannot stop two calls made
+  // before React re-renders; this can.
+  // `reloadFrom` is null while the POST is unresolved; then the request
+  // number of the reload this operation needs. Only a load started at or
+  // after it can release the lock, so an older refresh finishing while the
+  // POST is pending never does.
+  const lockRef = useRef<{ caseId: string; reloadFrom: number | null } | null>(null);
+  const inFlightView = () => (lockRef.current ? { caseId: lockRef.current.caseId } : null);
+  /** Release the lock if this completed load is the one its operation waits for. */
+  const releaseLockAfter = (request: number | null) => {
+    const lock = lockRef.current;
+    if (!lock || lock.reloadFrom === null) return;
+    if (request !== null && request < lock.reloadFrom) return;
+    lockRef.current = null;
+  };
 
   /**
    * Load phone cases. "superseded": a newer request, a disconnect or unmount
@@ -170,7 +200,12 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
    */
   const load = useCallback(async (): Promise<"loaded" | "failed" | "superseded"> => {
     const token = tokenRef.current;
-    if (!token) return "failed";
+    if (!token) {
+      // Disconnected: nothing to reload, so an operation waiting on it ends.
+      releaseLockAfter(null);
+      setPhone((prev) => ({ ...prev, statusChangeInFlight: inFlightView() }));
+      return "failed";
+    }
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -194,6 +229,9 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
     if (request !== requestRef.current) return "superseded";
 
     if (!result.ok) {
+      // The reload completed (unsuccessfully): an operation waiting on it ends.
+      // A saved change stays reported as saved, and stays paused, below.
+      releaseLockAfter(request);
       // Stale phone cases are never kept: after a server restart the same
       // reference can belong to a different caller.
       setPhoneCases([]);
@@ -206,6 +244,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
         error: result.error,
         // A change already saved stays reported as saved.
         savedNotReloaded: savedRef.current ? { ...savedRef.current, reload: "failed" } : null,
+        statusChangeInFlight: inFlightView(),
       });
       return "failed";
     }
@@ -230,6 +269,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
       if (entry) review[c.id] = entry;
     }
     savedRef.current = null;
+    releaseLockAfter(request); // the reload completed successfully
     setPhoneCases(accepted);
     setPhone({
       status: "ready",
@@ -243,6 +283,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
       statusChanges: result.statusChanges,
       reviewTokenHeld: reviewTokenRef.current !== null,
       savedNotReloaded: null,
+      statusChangeInFlight: inFlightView(),
     });
     return "loaded";
   }, [now]);
@@ -268,7 +309,11 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
     reviewTokenRef.current = null;
     savedRef.current = null;
     setPhoneCases([]);
-    setPhone(IDLE);
+    // A POST already sent is not cancelled: the lock stays until it resolves
+    // (its reload then finds no token and releases it). An operation already
+    // waiting for a reload ends here: that reload was just cancelled.
+    if (lockRef.current?.reloadFrom !== null) lockRef.current = null;
+    setPhone({ ...IDLE, statusChangeInFlight: inFlightView() });
   }, []);
 
   const setReviewToken = useCallback((token: string) => {
@@ -285,13 +330,26 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
 
   const changePhoneStatus = useCallback(
     async (caseId: string, body: StatusChangeBody): Promise<PhoneStatusChangeOutcome> => {
+      // One status change at a time in this tab, checked synchronously.
+      if (lockRef.current !== null || savedRef.current !== null) return { ok: false, error: "in_progress" };
       const reviewToken = reviewTokenRef.current;
       if (reviewToken === null || tokenRef.current === null) return { ok: false, error: "unauthorized" };
-      const result = await postStatusChange(reviewToken, caseId, body);
+      const lock: { caseId: string; reloadFrom: number | null } = { caseId, reloadFrom: null };
+      lockRef.current = lock;
+      setPhone((prev) => ({ ...prev, statusChangeInFlight: { caseId } }));
+      let result: StatusChangeResult;
+      try {
+        result = await postStatusChange(reviewToken, caseId, body);
+      } catch {
+        // Not expected (postStatusChange maps every failure), but never leave
+        // the lock stuck: treat it as an ambiguous result and reload.
+        result = { ok: false, error: "network" };
+      }
       if (result.ok) {
         // Saved on the server. Whatever happens to the reload, this change
         // is reported as saved, never as failed.
         savedRef.current = { caseId: result.caseId, revision: result.revision, recordedAt: result.recordedAt };
+        lock.reloadFrom = requestRef.current + 1; // the reload started next
         const loaded = await load();
         // Explicit: a superseded reload has loaded nothing, so it is pending
         // (the newer request reports its own outcome), never "loaded".
@@ -313,7 +371,18 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
         reviewTokenRef.current = null;
         setPhone((prev) => ({ ...prev, reviewTokenHeld: false }));
       }
-      if (!NO_RELOAD_ERRORS.includes(result.error)) await load();
+      if (NO_RELOAD_ERRORS.includes(result.error)) {
+        // Definitively not saved, and nothing to reload: release now.
+        if (lockRef.current === lock) {
+          lockRef.current = null;
+          setPhone((prev) => ({ ...prev, statusChangeInFlight: null }));
+        }
+        return result;
+      }
+      // Refused, or an ambiguous network result: the lock is held until a
+      // reload completes (released in load()).
+      lock.reloadFrom = requestRef.current + 1;
+      await load();
       return result;
     },
     [load],

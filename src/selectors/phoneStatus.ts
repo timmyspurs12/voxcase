@@ -129,13 +129,21 @@ export const SAVED_NOT_RELOADED = "Saved on the server, but the cases could not 
 export const SAVED_RELOAD_PENDING = "Saved on the server. Reloading the cases…";
 
 /**
- * Why status changes are paused in this tab: while the cases are loading, or
- * while a change the server saved has not been shown by a completed reload.
+ * Why status changes are paused in this tab: while a status change is being
+ * processed, while the cases are loading, or while a change the server saved
+ * has not been shown by a completed reload.
  * Changes resume after the next successful reload. Null when not paused.
  */
-export function statusChangesPausedNote(phone: { status: string; savedNotReloaded: { caseId: string } | null }): string | null {
+export function statusChangesPausedNote(phone: {
+  status: string;
+  savedNotReloaded: { caseId: string } | null;
+  statusChangeInFlight?: { caseId: string } | null;
+}): string | null {
   if (phone.savedNotReloaded !== null) {
     return `Status changes are paused until the latest case state has been reloaded from the VoxCase server. The change already saved for ${phone.savedNotReloaded.caseId} does not need to be recorded again.`;
+  }
+  if (phone.statusChangeInFlight) {
+    return `A status change for ${phone.statusChangeInFlight.caseId} is already being processed. Status changes are paused until the server has answered and the latest case state has been reloaded.`;
   }
   if (phone.status !== "ready") {
     return "Status changes are paused until the latest case state has been reloaded from the VoxCase server.";

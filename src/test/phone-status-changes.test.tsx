@@ -5,8 +5,9 @@
  * TEST server imitating GET /api/cases and POST /api/cases/:id/status; no
  * real server, network or telephone call is involved.
  */
+import { useEffect } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "./renderApp";
 import { jsonResponse, mockFetch, phoneCaseJson, TEST_TOKEN } from "./phoneCaseFixtures";
@@ -19,6 +20,7 @@ import {
   type PhoneReviewContext,
 } from "../selectors/phoneStatus";
 import { NO_RELOAD_ERRORS, postStatusChange, statusChangePath } from "../api/phoneCases";
+import { CaseProvider, useCases } from "../store/CaseStore";
 
 const REVIEW_TOKEN = "case-review-token-for-frontend-tests-XYZ";
 const REAL_NOW = () => new Date("2026-12-05T12:00:00+01:00");
@@ -710,6 +712,387 @@ describe("recording a status change", () => {
     expect(posts(calls)).toHaveLength(0);
     expect(state.cases["VC-3002"]).toMatchObject({ status: "Active", revision: 0 });
     expect((within(main()).getByRole("button", { name: "Mark waiting for caller" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  describe("one status change at a time in the tab (POST in flight)", () => {
+    const IN_FLIGHT =
+      "A status change for VC-3001 is already being processed. Status changes are paused until the server has answered and the latest case state has been reloaded.";
+    /** Fresh each time: the scripted server changes these objects in place. */
+    const TWO = (): Record<string, FakeCase> => ({
+      "VC-3001": { status: "Active", revision: 0, reviewed: null },
+      "VC-3002": { status: "Active", revision: 0, reviewed: null },
+    });
+    /** A POST handler whose first answer is held until `answer` is called. */
+    function heldPost() {
+      let answer: (make: (server: { cases: Record<string, FakeCase> }) => Response) => void = () => undefined;
+      let n = 0;
+      const post = (_id: string, _body: Record<string, unknown>, server: { cases: Record<string, FakeCase> }) =>
+        n++ === 0 ? new Promise<Response>((resolve) => (answer = (make) => resolve(make(server)))) : ("accept" as const);
+      const accept = (id: string, body: Record<string, unknown>) => (server: { cases: Record<string, FakeCase> }) => {
+        const c = server.cases[id];
+        c.revision += 1;
+        c.status = body.toStatus as Status;
+        c.reviewed = null;
+        return jsonResponse({ caseId: id, revision: c.revision, status: c.status, recordedAt: "2026-12-05T11:00:00.000Z" });
+      };
+      return { post, accept, answer: (make: (server: { cases: Record<string, FakeCase> }) => Response) => answer(make) };
+    }
+    const panel = () => within(main()).getByRole("heading", { name: "Phone case status" }).closest("section")!;
+    const actions = () => within(panel()).getAllByRole("button") as HTMLButtonElement[];
+    const expectPaused = (note: string) => {
+      expect(actions().length).toBeGreaterThan(0);
+      for (const b of actions()) {
+        expect(b.disabled, b.textContent!).toBe(true);
+        expect(b.getAttribute("aria-describedby")).toBe("phone-status-blocked");
+      }
+      expect(document.getElementById("phone-status-blocked")!.textContent).toBe(note);
+    };
+    const expectAvailable = () => {
+      for (const b of actions()) expect(b.disabled, b.textContent!).toBe(false);
+      expect(document.getElementById("phone-status-blocked")).toBeNull();
+    };
+    /** The store alone, connected to the scripted server with a review token held. */
+    async function mountStore(post: NonNullable<NonNullable<Parameters<typeof fakeServer>[0]>["post"]>) {
+      const server = fakeServer({ cases: TWO(), post });
+      const latest: { value: ReturnType<typeof useCases> | null } = { value: null };
+      function Probe() {
+        const value = useCases();
+        useEffect(() => {
+          latest.value = value;
+        });
+        return null;
+      }
+      const current = () => latest.value!;
+      render(
+        <CaseProvider now={REAL_NOW}>
+          <Probe />
+        </CaseProvider>,
+      );
+      act(() => current().connectPhoneCases(TEST_TOKEN));
+      await waitFor(() => expect(current().phone.status).toBe("ready"));
+      act(() => current().setReviewToken(REVIEW_TOKEN));
+      return {
+        ...server,
+        /** The latest store value (each render produces a new one). */
+        get store() {
+          return current();
+        },
+      };
+    }
+    const AWAITING = { expectedRevision: 0, toStatus: "Awaiting" as const, reason: "caller_input_needed" as const };
+
+    it("navigating to case B while case A's POST is pending: B is paused, no second POST, and the pause lasts until the follow-up GET completes", async () => {
+      const held = heldPost();
+      const { user, router, state, calls } = await setup({ cases: TWO(), post: held.post });
+      // 1-3. Confirm a change on case A; its POST is held.
+      await go(router, "/cases/VC-3001");
+      await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+      await waitFor(() => expect(posts(calls)).toHaveLength(1));
+      const getsBefore = gets(calls).length;
+
+      // 4-5. Case B before the POST answers: paused, with the reason.
+      await go(router, "/cases/VC-3002");
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expectPaused(IN_FLIGHT);
+      // 6. No second change can start.
+      for (const b of actions()) await user.click(b);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(posts(calls)).toHaveLength(1);
+
+      // 7-8. The POST is saved (200); the follow-up GET is held: still paused.
+      state.holdGets = true;
+      await act(async () => held.answer(held.accept("VC-3001", posts(calls)[0].body as Record<string, unknown>)));
+      await waitFor(() => expect(state.held).toHaveLength(1));
+      expect(gets(calls).length).toBe(getsBefore + 1);
+      expectPaused(
+        "Status changes are paused until the latest case state has been reloaded from the VoxCase server. The change already saved for VC-3001 does not need to be recorded again.",
+      );
+      expect(screen.queryByText(/Saved on the server: VC-3001/)).toBeNull();
+
+      // 9. The GET completes: the pause clears and the latest data is shown.
+      await act(async () => state.held[0].release(true));
+      await waitFor(() => expectAvailable());
+      // The result is reported against case A, where it belongs.
+      expect(await screen.findByText("Saved on the server: VC-3001 mark waiting for caller")).toBeTruthy();
+      expect(within(main()).getAllByText("Needs officer review").length).toBeGreaterThan(0); // case B unchanged
+      expect(state.cases["VC-3002"]).toMatchObject({ status: "Active", revision: 0 });
+      await go(router, "/cases/VC-3001");
+      expect(within(main()).getAllByText("Waiting for caller").length).toBeGreaterThan(0);
+      expect(posts(calls)).toHaveLength(1);
+    });
+
+    it("a definitive refusal that needs no reload (400) releases the pause at once and is reported against case A", async () => {
+      const held = heldPost();
+      const { user, router, calls } = await setup({ cases: TWO(), post: held.post });
+      await go(router, "/cases/VC-3001");
+      await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+      await waitFor(() => expect(posts(calls)).toHaveLength(1));
+      await go(router, "/cases/VC-3002");
+      expectPaused(IN_FLIGHT);
+      const getsBefore = gets(calls).length;
+      await act(async () => held.answer(() => new Response(JSON.stringify({ error: "Bad request" }), { status: 400, headers: { "content-type": "application/json" } })));
+      // Not stuck: available again, with no reload needed.
+      await waitFor(() => expectAvailable());
+      expect(gets(calls).length).toBe(getsBefore);
+      expect(await screen.findByText("VC-3001: Not saved. The server could not accept the request.")).toBeTruthy();
+      expect(screen.queryByText(/Saved on the server/)).toBeNull();
+      // And a new change on B goes through.
+      await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+      await screen.findByText(/Saved on the server: VC-3002/);
+      expect(posts(calls)).toHaveLength(2);
+    });
+
+    it("a refusal that needs a reload (409) keeps the pause until that GET completes, then releases it", async () => {
+      const held = heldPost();
+      const { user, router, state, calls } = await setup({ cases: TWO(), post: held.post });
+      await go(router, "/cases/VC-3001");
+      await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+      await waitFor(() => expect(posts(calls)).toHaveLength(1));
+      await go(router, "/cases/VC-3002");
+      state.holdGets = true;
+      await act(async () => held.answer(() => jsonResponse({ error: "revision_conflict" }, 409)));
+      await waitFor(() => expect(state.held).toHaveLength(1));
+      // The refusal is known, but the reload it needs has not completed: still paused.
+      expectPaused(IN_FLIGHT);
+      expect(screen.queryByText(/VC-3001: Not saved/)).toBeNull();
+      for (const b of actions()) await user.click(b);
+      expect(posts(calls)).toHaveLength(1);
+      await act(async () => state.held[0].release(true));
+      await waitFor(() => expectAvailable());
+      expect(await screen.findByText(/^VC-3001: Not saved\. The case changed since it was loaded\./)).toBeTruthy();
+      expect(screen.queryByText(/Saved on the server/)).toBeNull();
+      expect(posts(calls)).toHaveLength(1);
+    });
+
+    it("an ambiguous reply (unreadable 200) keeps the pause until its reload completes; a failed reload then releases it without claiming a save", async () => {
+      const held = heldPost();
+      const { user, router, state, calls } = await setup({ cases: TWO(), post: held.post });
+      await go(router, "/cases/VC-3001");
+      await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+      await waitFor(() => expect(posts(calls)).toHaveLength(1));
+      await go(router, "/cases/VC-3002");
+      state.holdGets = true;
+      await act(async () => held.answer(() => new Response("{", { status: 200, headers: { "content-type": "application/json" } })));
+      await waitFor(() => expect(state.held).toHaveLength(1));
+      // The reply could not be read: the reload decides, and until it completes changes stay paused.
+      expectPaused(IN_FLIGHT);
+      await act(async () => state.held[0].release(false));
+      // The reload failed: the outcome is reported against case A as uncertain, never as saved.
+      expect(await screen.findByText(/^VC-3001: The server's reply could not be read, so the change may or may not have been saved\./)).toBeTruthy();
+      expect(screen.queryByText(/Saved on the server/)).toBeNull();
+      expect(within(main()).queryByRole("heading", { name: "Phone case status" })).toBeNull(); // no stale case shown
+      // Not stuck: after a successful reload (and re-entering the review token,
+      // which a failed GET forgets), changes are available again.
+      state.holdGets = false;
+      await go(router, "/cases");
+      await user.click(within(main()).getByRole("button", { name: "Try again" }));
+      await within(main()).findByText(/phone intake cases loaded/);
+      await go(router, "/settings");
+      await enterReviewToken(user);
+      await go(router, "/cases/VC-3002");
+      expectAvailable();
+      expect(posts(calls)).toHaveLength(1);
+    });
+
+    it("in the store: a refresh that completes while the POST is still unresolved does not release the lock", async () => {
+      const held = heldPost();
+      const m = await mountStore(held.post);
+      const { calls, state } = m;
+      state.holdGets = true;
+      const body = AWAITING;
+      let first!: ReturnType<ReturnType<typeof useCases>["changePhoneStatus"]>;
+      act(() => {
+        first = m.store.changePhoneStatus("VC-3001", body);
+      });
+      await waitFor(() => expect(posts(calls)).toHaveLength(1)); // POST held
+      // An unrelated refresh (e.g. the Cases page's reload) starts and completes successfully.
+      act(() => m.store.refreshPhoneCases());
+      await waitFor(() => expect(state.held).toHaveLength(1));
+      await act(async () => state.held[0].release(true));
+      await waitFor(() => expect(m.store.phone.status).toBe("ready"));
+      // The POST has not answered: still locked, nothing new can be sent.
+      expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
+      await act(async () => {
+        expect(await m.store.changePhoneStatus("VC-3002", body)).toEqual({ ok: false, error: "in_progress" });
+      });
+      expect(posts(calls)).toHaveLength(1);
+      // The POST succeeds; its own follow-up reload is what releases the lock.
+      await act(async () => held.answer(held.accept("VC-3001", body)));
+      await waitFor(() => expect(state.held).toHaveLength(2));
+      expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
+      await act(async () => state.held[1].release(true));
+      await expect(first).resolves.toMatchObject({ ok: true, caseId: "VC-3001", reload: "loaded" });
+      expect(m.store.phone.statusChangeInFlight).toBeNull();
+      expect(m.store.phone.savedNotReloaded).toBeNull();
+    });
+
+    it.each([
+      ["aborted", false],
+      ["arriving late, after its replacement started", true],
+    ])("in the store: a superseded reload (%s) does not release the lock; the replacement completing does", async (_label, late) => {
+      const m = await mountStore(() => jsonResponse({ error: "revision_conflict" }, 409));
+      const { calls, state } = m;
+      state.holdGets = true;
+      state.ignoreAbort = late;
+      let first!: ReturnType<ReturnType<typeof useCases>["changePhoneStatus"]>;
+      act(() => {
+        first = m.store.changePhoneStatus("VC-3001", AWAITING);
+      });
+      await waitFor(() => expect(state.held).toHaveLength(1)); // refused (409); its reload is held
+      expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
+      // Another refresh supersedes that reload.
+      act(() => m.store.refreshPhoneCases());
+      await waitFor(() => expect(state.held).toHaveLength(2));
+      if (late) await act(async () => state.held[0].release(true)); // the old GET answers anyway
+      expect(state.held[0].aborted).toBe(!late);
+      await expect(first).resolves.toEqual({ ok: false, error: "revision_conflict" });
+      // Still locked while the replacement is pending: nothing new can be sent.
+      expect(m.store.phone.status).toBe("loading");
+      expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
+      await act(async () => {
+        expect(await m.store.changePhoneStatus("VC-3002", AWAITING)).toEqual({ ok: false, error: "in_progress" });
+      });
+      expect(posts(calls)).toHaveLength(1);
+      // The replacement completes: released.
+      await act(async () => state.held[1].release(true));
+      await waitFor(() => expect(m.store.phone.statusChangeInFlight).toBeNull());
+      expect(m.store.phone.status).toBe("ready");
+    });
+
+    it("in the store: a failed reload ends the operation; after a saved change the pause and the saved-change notice remain", async () => {
+      let saveNext = false;
+      const m = await mountStore((id, body, server) => {
+        if (!saveNext) return jsonResponse({ error: "revision_conflict" }, 409);
+        const c = server.cases[id];
+        c.revision += 1;
+        c.status = body.toStatus as Status;
+        return jsonResponse({ caseId: id, revision: c.revision, status: c.status, recordedAt: "2026-12-05T11:00:00.000Z" });
+      });
+      const { calls, state } = m;
+      state.holdGets = true;
+      // A refusal, then its reload fails: the lock is released, nothing is reported as saved.
+      let first!: ReturnType<ReturnType<typeof useCases>["changePhoneStatus"]>;
+      act(() => {
+        first = m.store.changePhoneStatus("VC-3001", AWAITING);
+      });
+      await waitFor(() => expect(state.held).toHaveLength(1));
+      expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
+      await act(async () => state.held[0].release(false));
+      await expect(first).resolves.toEqual({ ok: false, error: "revision_conflict" });
+      expect(m.store.phone.status).toBe("error");
+      expect(m.store.phone.statusChangeInFlight).toBeNull();
+      expect(m.store.phone.savedNotReloaded).toBeNull();
+      // Reconnect (a failed reload forgets the review token), then a change that is saved
+      // but whose reload fails: released, while the saved change keeps everything paused.
+      state.holdGets = false;
+      act(() => m.store.refreshPhoneCases());
+      await waitFor(() => expect(m.store.phone.status).toBe("ready"));
+      act(() => m.store.setReviewToken(REVIEW_TOKEN));
+      saveNext = true;
+      state.holdGets = true;
+      let second!: ReturnType<ReturnType<typeof useCases>["changePhoneStatus"]>;
+      act(() => {
+        second = m.store.changePhoneStatus("VC-3002", AWAITING);
+      });
+      await waitFor(() => expect(state.held).toHaveLength(2));
+      await act(async () => state.held[1].release(false));
+      await expect(second).resolves.toMatchObject({ ok: true, caseId: "VC-3002", reload: "failed" });
+      expect(m.store.phone.statusChangeInFlight).toBeNull();
+      expect(m.store.phone.savedNotReloaded).toMatchObject({ caseId: "VC-3002", reload: "failed" });
+      act(() => m.store.setReviewToken(REVIEW_TOKEN));
+      await act(async () => {
+        expect(await m.store.changePhoneStatus("VC-3001", AWAITING)).toEqual({ ok: false, error: "in_progress" });
+      });
+      expect(posts(calls)).toHaveLength(2);
+    });
+
+    it("in the store: disconnecting does not cancel a POST already sent; it does end an operation waiting for a reload", async () => {
+      const held = heldPost();
+      let refuseNext = false;
+      const m = await mountStore((id, body, server) =>
+        refuseNext ? jsonResponse({ error: "revision_conflict" }, 409) : held.post(id, body, server),
+      );
+      const { calls, state } = m;
+      // 1. POST unresolved, then disconnect: still locked until the POST answers.
+      let first!: ReturnType<ReturnType<typeof useCases>["changePhoneStatus"]>;
+      act(() => {
+        first = m.store.changePhoneStatus("VC-3001", AWAITING);
+      });
+      await waitFor(() => expect(posts(calls)).toHaveLength(1));
+      act(() => m.store.disconnectPhoneCases());
+      expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
+      await act(async () => held.answer(held.accept("VC-3001", AWAITING)));
+      // Saved, never misreported as failed; there is nothing to reload, so the lock is released.
+      await expect(first).resolves.toMatchObject({ ok: true, caseId: "VC-3001", reload: "failed" });
+      expect(m.store.phone.statusChangeInFlight).toBeNull();
+      // 2. Reconnect; a refusal whose reload is held, then disconnect: released.
+      act(() => m.store.connectPhoneCases(TEST_TOKEN));
+      await waitFor(() => expect(m.store.phone.status).toBe("ready"));
+      expect(m.store.phone.savedNotReloaded).toBeNull();
+      act(() => m.store.setReviewToken(REVIEW_TOKEN));
+      refuseNext = true;
+      state.holdGets = true;
+      let second!: ReturnType<ReturnType<typeof useCases>["changePhoneStatus"]>;
+      act(() => {
+        second = m.store.changePhoneStatus("VC-3002", AWAITING);
+      });
+      await waitFor(() => expect(state.held).toHaveLength(1));
+      expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3002" });
+      act(() => m.store.disconnectPhoneCases());
+      expect(m.store.phone.statusChangeInFlight).toBeNull();
+      await expect(second).resolves.toEqual({ ok: false, error: "revision_conflict" });
+      expect(m.store.phone.statusChangeInFlight).toBeNull();
+    });
+
+    it("the store refuses a second call made before React re-renders, without sending anything", async () => {
+      const held = heldPost();
+      const m = await mountStore(held.post);
+      const { calls } = m;
+      const body = AWAITING;
+      let first!: ReturnType<ReturnType<typeof useCases>["changePhoneStatus"]>;
+      await act(async () => {
+        // Both calls in the same tick: no re-render happens between them.
+        first = m.store.changePhoneStatus("VC-3001", body);
+        expect(await m.store.changePhoneStatus("VC-3002", body)).toEqual({ ok: false, error: "in_progress" });
+        expect(await m.store.changePhoneStatus("VC-3001", body)).toEqual({ ok: false, error: "in_progress" });
+      });
+      expect(posts(calls)).toHaveLength(1);
+      expect(posts(calls)[0].url).toBe("/api/cases/VC-3001/status");
+      expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
+      await act(async () => held.answer(held.accept("VC-3001", body)));
+      await expect(first).resolves.toMatchObject({ ok: true, caseId: "VC-3001", reload: "loaded" });
+      expect(m.store.phone.statusChangeInFlight).toBeNull();
+      // Released: the next change is sent.
+      await act(async () => {
+        await expect(m.store.changePhoneStatus("VC-3002", body)).resolves.toMatchObject({ ok: true, caseId: "VC-3002" });
+      });
+      expect(posts(calls)).toHaveLength(2);
+    });
+
+    it("two clicks on Confirm before React re-renders send one POST and keep the dialog on that request", async () => {
+      const held = heldPost();
+      const { user, router, calls } = await setup({ cases: TWO(), post: held.post });
+      await go(router, "/cases/VC-3001");
+      await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+      const confirm = within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" });
+      act(() => {
+        confirm.click();
+        confirm.click();
+      });
+      await waitFor(() => expect(posts(calls)).toHaveLength(1));
+      await act(async () => undefined);
+      expect(screen.getByRole("dialog")).toBeTruthy();
+      expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Saving…" })).toBeTruthy();
+      expect(screen.queryByText(/Another status change is already being processed/)).toBeNull();
+      await act(async () => held.answer(held.accept("VC-3001", posts(calls)[0].body as Record<string, unknown>)));
+      await screen.findByText("Saved on the server: VC-3001 mark waiting for caller");
+      expect(posts(calls)).toHaveLength(1);
+    });
   });
 
   it("status changes are also paused while the cases are reloading for any other reason", async () => {

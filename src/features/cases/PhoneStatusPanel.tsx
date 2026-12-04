@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "../../components/buttons/Button";
 import { CaseStatusBadge } from "../../components/data-display/CaseStatusBadge";
@@ -49,6 +49,18 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
   // The saved-change notice as it was when this request was sent, so an
   // earlier saved change is never taken for this request's 200.
   const [savedBefore, setSavedBefore] = useState<string | null>(null);
+  // This panel's own request, checked synchronously (a second click can
+  // arrive before React re-renders the disabled button).
+  const ownCallRef = useRef(false);
+  // Whether this panel is still shown: a request outlives navigation to
+  // another case, and its result must still reach the officer.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const review = phoneReview.review[caseRecord.id];
   const blocker = statusChangeBlocker(phoneReview);
@@ -79,8 +91,9 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
   }
 
   async function confirm() {
-    if (!action || !review || saving || !canChange) return;
+    if (!action || !review || saving || !canChange || ownCallRef.current) return;
     if (action.needsCallerReference && reference.trim() === "") return;
+    ownCallRef.current = true;
     const body: StatusChangeBody = {
       expectedRevision: review.revision,
       toStatus: action.toStatus,
@@ -92,6 +105,7 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
     setSaving(true);
     setError(null);
     const result = await changePhoneStatus(caseRecord.id, body);
+    ownCallRef.current = false;
     setSaving(false);
     // The typed reference is not kept after the request.
     setReference("");
@@ -106,6 +120,17 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
             ? SAVED_NOT_RELOADED
             : SAVED_RELOAD_PENDING,
       );
+      return;
+    }
+    if (result.error === "in_progress") {
+      // Another status change in this tab is unresolved: nothing was sent.
+      setAction(null);
+      show("Another status change is already being processed. Nothing was sent.");
+      return;
+    }
+    if (!mountedRef.current) {
+      // The officer moved on: report the refusal against the case it was for.
+      show(`${caseRecord.id}: ${STATUS_CHANGE_ERROR_MESSAGES[result.error]}`);
       return;
     }
     setError(result.error);
