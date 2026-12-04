@@ -235,7 +235,17 @@ export function phoneStatusActions(caseRecord: Pick<CaseRecord, "id" | "status">
   }
 }
 
-/** Messages for refused or failed changes. None claims the change was saved. */
+// For network, unavailable and malformed: the browser never got a usable
+// answer, so the POST may have reached the server and been saved. The store
+// reloads after them; their messages never say "Not saved".
+const UNCONFIRMED_ADVICE =
+  "so the change may or may not have been saved. Do not record it again until the latest case state has been reloaded from the server and checked.";
+
+/**
+ * Messages for refused or unconfirmed changes. None claims the change was
+ * saved. "Not saved." only where the server explicitly refused the request
+ * (checked before anything is written); unconfirmed outcomes say so.
+ */
 export const STATUS_CHANGE_ERROR_MESSAGES: Readonly<Record<StatusChangeError, string>> = Object.freeze({
   server_outdated: "Not saved. The VoxCase server is paused for status changes until a compatible release runs.",
   not_found: "Not saved. The server no longer has this case. The case list has been reloaded.",
@@ -248,7 +258,7 @@ export const STATUS_CHANGE_ERROR_MESSAGES: Readonly<Record<StatusChangeError, st
   bad_request: "Not saved. The server could not accept the request.",
   too_large: "Not saved. The server could not accept the request.",
   unsupported_media_type: "Not saved. The server could not accept the request.",
-  unavailable: "Not saved. Status changes are not available on the VoxCase server.",
-  network: "Not saved. Could not reach the VoxCase server. Check the reloaded case before trying again.",
-  malformed: "The server's reply could not be read, so the change may or may not have been saved. Check the reloaded case.",
+  unavailable: `The VoxCase server did not give a usable answer (status changes may be unavailable there), ${UNCONFIRMED_ADVICE}`,
+  network: `The VoxCase server could not be reached or the connection failed before an answer arrived, ${UNCONFIRMED_ADVICE}`,
+  malformed: `The server's reply could not be read, ${UNCONFIRMED_ADVICE}`,
 });

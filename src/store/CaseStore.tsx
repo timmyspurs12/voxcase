@@ -91,7 +91,8 @@ export type ReloadOutcome = "loaded" | "failed" | "pending";
  */
 export type PhoneStatusChangeOutcome =
   | (Extract<StatusChangeResult, { ok: true }> & { reload: ReloadOutcome })
-  | Extract<StatusChangeResult, { ok: false }>
+  /** `reload` is present when the cases were reloaded after the refusal or unconfirmed outcome. */
+  | (Extract<StatusChangeResult, { ok: false }> & { reload?: ReloadOutcome })
   /** Another status change in this tab is unresolved: nothing was sent. */
   | { ok: false; error: "in_progress" };
 
@@ -154,6 +155,21 @@ interface CaseProviderProps {
 }
 
 const realNow = () => new Date();
+
+/**
+ * Explicit: a superseded reload has loaded nothing, so it is pending (the
+ * newer request reports its own outcome), never "loaded".
+ */
+function reloadOutcome(loaded: "loaded" | "failed" | "superseded"): ReloadOutcome {
+  switch (loaded) {
+    case "loaded":
+      return "loaded";
+    case "failed":
+      return "failed";
+    case "superseded":
+      return "pending";
+  }
+}
 
 export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
   // Demonstration cases are available synchronously, exactly as before.
@@ -350,22 +366,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
         // is reported as saved, never as failed.
         savedRef.current = { caseId: result.caseId, revision: result.revision, recordedAt: result.recordedAt };
         lock.reloadFrom = requestRef.current + 1; // the reload started next
-        const loaded = await load();
-        // Explicit: a superseded reload has loaded nothing, so it is pending
-        // (the newer request reports its own outcome), never "loaded".
-        let reload: ReloadOutcome;
-        switch (loaded) {
-          case "loaded":
-            reload = "loaded";
-            break;
-          case "failed":
-            reload = "failed";
-            break;
-          case "superseded":
-            reload = "pending";
-            break;
-        }
-        return { ...result, reload };
+        return { ...result, reload: reloadOutcome(await load()) };
       }
       if (result.error === "unauthorized") {
         reviewTokenRef.current = null;
@@ -382,8 +383,7 @@ export function CaseProvider({ children, now = realNow }: CaseProviderProps) {
       // Refused, or an ambiguous network result: the lock is held until a
       // reload completes (released in load()).
       lock.reloadFrom = requestRef.current + 1;
-      await load();
-      return result;
+      return { ...result, reload: reloadOutcome(await load()) };
     },
     [load],
   );

@@ -128,8 +128,10 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
       show("Another status change is already being processed. Nothing was sent.");
       return;
     }
-    if (!mountedRef.current) {
-      // The officer moved on: report the refusal against the case it was for.
+    if (!mountedRef.current || result.reload === "failed") {
+      // The officer moved on, or the reload failed and this case is no longer
+      // shown: report the outcome against the case it was for.
+      setAction(null);
       show(`${caseRecord.id}: ${STATUS_CHANGE_ERROR_MESSAGES[result.error]}`);
       return;
     }

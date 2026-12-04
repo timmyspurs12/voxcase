@@ -15,11 +15,12 @@ import {
   phoneStatusActions,
   phoneStatusLabel,
   readyReviewState,
+  STATUS_CHANGE_ERROR_MESSAGES,
   statusChangeBlocker,
   versionAlignment,
   type PhoneReviewContext,
 } from "../selectors/phoneStatus";
-import { NO_RELOAD_ERRORS, postStatusChange, statusChangePath } from "../api/phoneCases";
+import { NO_RELOAD_ERRORS, postStatusChange, statusChangePath, type StatusChangeError } from "../api/phoneCases";
 import { CaseProvider, useCases } from "../store/CaseStore";
 
 const REVIEW_TOKEN = "case-review-token-for-frontend-tests-XYZ";
@@ -931,6 +932,119 @@ describe("recording a status change", () => {
       expect(m.store.phone.savedNotReloaded).toBeNull();
     });
 
+    /** Outcomes where the browser got no usable answer: the server may have saved the change. */
+    const UNCONFIRMED: readonly StatusChangeError[] = ["network", "unavailable", "malformed"];
+    /** Explicit refusals the server decides before anything is written. */
+    const DEFINITIVE: readonly StatusChangeError[] = [
+      "bad_request",
+      "too_large",
+      "unsupported_media_type",
+      "unauthorized",
+      "server_outdated",
+      "not_found",
+      "revision_conflict",
+      "transition_not_permitted",
+      "statement_version_mismatch",
+      "caller_reference_mismatch",
+    ];
+    const UNCONFIRMED_ADVICE =
+      "so the change may or may not have been saved. Do not record it again until the latest case state has been reloaded from the server and checked.";
+    /** The server applies the change, then the browser never gets a usable answer. */
+    const appliedThen = (fail: () => Response | Promise<never>) => (id: string, body: Record<string, unknown>, server: { cases: Record<string, FakeCase> }) => {
+      const c = server.cases[id];
+      c.revision += 1;
+      c.status = body.toStatus as Status;
+      c.reviewed = null;
+      return fail();
+    };
+    const LOST: Array<[string, StatusChangeError, () => Response | Promise<never>]> = [
+      ["the connection fails after the server saved it", "network", () => Promise.reject(new TypeError("Failed to fetch"))],
+      ["the server saved it, then answered 500", "unavailable", () => jsonResponse({ error: "Internal server error" }, 500)],
+      ["a proxy answers 502 (HTML) after the server saved it", "unavailable", () => new Response("<html>Bad gateway</html>", { status: 502, headers: { "content-type": "text/html" } })],
+    ];
+    const NOT_SAVED = /Not saved|was not saved|could not be saved|failed to save/i;
+
+    it("every outcome is either a definitive refusal (\"Not saved.\") or unconfirmed (never \"Not saved\")", () => {
+      expect([...UNCONFIRMED, ...DEFINITIVE].sort()).toEqual(Object.keys(STATUS_CHANGE_ERROR_MESSAGES).sort());
+      for (const e of NO_RELOAD_ERRORS) expect(DEFINITIVE).toContain(e);
+      for (const e of DEFINITIVE) expect(STATUS_CHANGE_ERROR_MESSAGES[e], e).toMatch(/^Not saved\. /);
+      for (const e of ["bad_request", "too_large", "unsupported_media_type"] as const) {
+        expect(STATUS_CHANGE_ERROR_MESSAGES[e]).toBe("Not saved. The server could not accept the request.");
+      }
+      for (const e of UNCONFIRMED) {
+        expect(STATUS_CHANGE_ERROR_MESSAGES[e], e).not.toMatch(NOT_SAVED);
+        expect(STATUS_CHANGE_ERROR_MESSAGES[e], e).toMatch(/^[^.]+, so the change may or may not have been saved\. /);
+        expect(STATUS_CHANGE_ERROR_MESSAGES[e].endsWith(UNCONFIRMED_ADVICE), e).toBe(true);
+      }
+    });
+
+    it.each(LOST)("%s: the officer is told the result is unconfirmed, never \"Not saved\", and the reload shows the saved change", async (_label, error, fail) => {
+      const { user, router, state, calls } = await setup({ cases: TWO(), post: appliedThen(fail) });
+      await go(router, "/cases/VC-3001");
+      await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+      state.holdGets = true;
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+      await waitFor(() => expect(state.held).toHaveLength(1));
+      // No usable answer: the follow-up reload decides, and changes stay paused until it completes.
+      expect(document.getElementById("phone-status-blocked")!.textContent).toBe(IN_FLIGHT);
+      expect(state.cases["VC-3001"]).toMatchObject({ status: "Awaiting", revision: 1 }); // the server did save it
+      await act(async () => state.held[0].release(true));
+      const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+      expect(alert.textContent).toBe(STATUS_CHANGE_ERROR_MESSAGES[error]);
+      expect(alert.textContent).toMatch(/may or may not have been saved/);
+      expect(document.body.textContent).not.toMatch(NOT_SAVED);
+      expect(document.body.textContent).not.toMatch(/Saved on the server/); // nor claimed as saved
+      // The reloaded case shows the change the server applied: repeating it is not offered.
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+      expect(within(panel()).getByText("Waiting for caller")).toBeTruthy();
+      expect(within(panel()).queryByRole("button", { name: "Mark waiting for caller" })).toBeNull();
+      expectAvailable();
+      expect(posts(calls)).toHaveLength(1);
+    });
+
+    it("an unconfirmed POST followed by a failed reload stays worded as unconfirmed and keeps changes unavailable until a reload succeeds", async () => {
+      const { user, router, state, calls } = await setup({
+        cases: TWO(),
+        post: appliedThen(() => Promise.reject(new TypeError("Failed to fetch"))),
+      });
+      await go(router, "/cases/VC-3001");
+      await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+      state.holdGets = true;
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+      await waitFor(() => expect(state.held).toHaveLength(1));
+      expect(document.getElementById("phone-status-blocked")!.textContent).toBe(IN_FLIGHT);
+      await act(async () => state.held[0].release(false));
+      // Reported against the case, as unconfirmed: never "Not saved", never "Saved".
+      expect(await screen.findByText(`VC-3001: ${STATUS_CHANGE_ERROR_MESSAGES.network}`)).toBeTruthy();
+      expect(document.body.textContent).toMatch(/Do not record it again until the latest case state has been reloaded/);
+      expect(document.body.textContent).not.toMatch(NOT_SAVED);
+      expect(document.body.textContent).not.toMatch(/Saved on the server/);
+      // Nothing can be changed: no phone case (and no stale state) is shown on either case.
+      expect(within(main()).queryByRole("heading", { name: "Phone case status" })).toBeNull();
+      await go(router, "/cases/VC-3002");
+      expect(within(main()).queryByRole("heading", { name: "Phone case status" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Mark waiting for caller" })).toBeNull();
+      // Still unavailable after a retry that fails too.
+      await go(router, "/cases");
+      await user.click(within(main()).getByRole("button", { name: "Try again" }));
+      await waitFor(() => expect(state.held).toHaveLength(2));
+      await act(async () => state.held[1].release(false));
+      await go(router, "/cases/VC-3001");
+      expect(within(main()).queryByRole("heading", { name: "Phone case status" })).toBeNull();
+      // A successful reload makes the latest state available: the change had been saved.
+      state.holdGets = false;
+      await go(router, "/cases");
+      await user.click(within(main()).getByRole("button", { name: "Try again" }));
+      await within(main()).findByText(/phone intake cases loaded/);
+      await go(router, "/settings");
+      await enterReviewToken(user);
+      await go(router, "/cases/VC-3001");
+      expect(within(panel()).getByText("Waiting for caller")).toBeTruthy();
+      expect(within(panel()).queryByRole("button", { name: "Mark waiting for caller" })).toBeNull();
+      expectAvailable();
+      expect(posts(calls)).toHaveLength(1);
+    });
+
     it.each([
       ["aborted", false],
       ["arriving late, after its replacement started", true],
@@ -950,7 +1064,7 @@ describe("recording a status change", () => {
       await waitFor(() => expect(state.held).toHaveLength(2));
       if (late) await act(async () => state.held[0].release(true)); // the old GET answers anyway
       expect(state.held[0].aborted).toBe(!late);
-      await expect(first).resolves.toEqual({ ok: false, error: "revision_conflict" });
+      await expect(first).resolves.toEqual({ ok: false, error: "revision_conflict", reload: "pending" }); // superseded: its replacement reports
       // Still locked while the replacement is pending: nothing new can be sent.
       expect(m.store.phone.status).toBe("loading");
       expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
@@ -983,7 +1097,7 @@ describe("recording a status change", () => {
       await waitFor(() => expect(state.held).toHaveLength(1));
       expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3001" });
       await act(async () => state.held[0].release(false));
-      await expect(first).resolves.toEqual({ ok: false, error: "revision_conflict" });
+      await expect(first).resolves.toEqual({ ok: false, error: "revision_conflict", reload: "failed" });
       expect(m.store.phone.status).toBe("error");
       expect(m.store.phone.statusChangeInFlight).toBeNull();
       expect(m.store.phone.savedNotReloaded).toBeNull();
@@ -1045,7 +1159,7 @@ describe("recording a status change", () => {
       expect(m.store.phone.statusChangeInFlight).toEqual({ caseId: "VC-3002" });
       act(() => m.store.disconnectPhoneCases());
       expect(m.store.phone.statusChangeInFlight).toBeNull();
-      await expect(second).resolves.toEqual({ ok: false, error: "revision_conflict" });
+      await expect(second).resolves.toEqual({ ok: false, error: "revision_conflict", reload: "pending" }); // its reload was cancelled
       expect(m.store.phone.statusChangeInFlight).toBeNull();
     });
 
