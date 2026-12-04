@@ -92,7 +92,7 @@ function startChild(file: string, cases: number): { child: ChildProcess; line: P
 }
 
 describe("connection settings", () => {
-  it("runs with WAL, synchronous=FULL, foreign keys, no trusted schema, secure delete, busy timeout, exclusive locking and no extensions", async () => {
+  it("runs with WAL, synchronous=FULL, foreign keys, no trusted schema, secure delete, recursive triggers, busy timeout, exclusive locking and no extensions", async () => {
     const store = await openTempStore();
     expect(store.connection.settings()).toEqual({
       journalMode: "wal",
@@ -100,6 +100,7 @@ describe("connection settings", () => {
       foreignKeys: true,
       trustedSchema: false,
       secureDelete: true,
+      recursiveTriggers: true,
       busyTimeoutMs: BUSY_TIMEOUT_MS,
       lockingMode: "exclusive",
       extensionLoadingDisabled: true,
@@ -157,11 +158,12 @@ describe("schema", () => {
     const c = store.connection;
     expect(value(c, "PRAGMA application_id")).toBe(VOXCASE_APPLICATION_ID);
     expect(value(c, "PRAGMA user_version")).toBe(LATEST_SCHEMA_VERSION);
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1]);
-    const tables = c.prepare("SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2]);
+    const tables = c.prepare("SELECT name, strict, wr FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%' ORDER BY name").all();
     expect(tables).toEqual([
-      { name: "call_outcomes", strict: 1 },
-      { name: "cases", strict: 1 },
+      { name: "call_outcomes", strict: 1, wr: 0 },
+      { name: "case_events", strict: 1, wr: 1 },
+      { name: "cases", strict: 1, wr: 0 },
     ]);
     for (const [table, columns] of Object.entries(EXPECTED_COLUMNS)) {
       const actual = c.prepare("SELECT name FROM pragma_table_info(?) ORDER BY cid").all(table).map((r) => r.name);
@@ -230,7 +232,9 @@ describe("schema", () => {
       .prepare("SELECT p.name FROM sqlite_schema s, pragma_table_info(s.name) p WHERE s.type = 'table' AND s.name NOT LIKE 'sqlite_%'")
       .all()
       .map((r) => String(r.name));
-    for (const column of columns) expect(column).not.toMatch(/transcript|audio|phone|from_|caller|prompt|payload|nin|bvn|token/i);
+    // "from_status" is the only from_ column: the case status before a change (never a caller's number).
+    for (const column of columns) expect(column).not.toMatch(/transcript|audio|phone|from_(?!status$)|caller|prompt|payload|nin|bvn|token|reference/i);
+    expect(columns.filter((column) => column.startsWith("from_"))).toEqual(["from_status"]);
     store.connection.close();
   });
 });
@@ -311,16 +315,26 @@ describe("persistence across restarts", () => {
     second.connection.close();
   });
 
-  it("never reuses a case number, even after the highest case is deleted", async () => {
+  it("never reuses a case number, even after the highest case is deleted (schema version 1, before cases became append-only)", async () => {
     const location = tempLocation();
-    const store = await openStore(location);
+    const v1Only = [MIGRATIONS[0] as Migration];
+    const store = await openStore(location, { migrations: v1Only });
     await store.repository.createConfirmedCase(validCase(sid()));
     await store.repository.createConfirmedCase(validCase(sid()));
     store.connection.prepare("DELETE FROM cases WHERE case_number = ?").run(3002);
     store.connection.close();
-    const reopened = await openStore(location);
+    const reopened = await openStore(location, { migrations: v1Only });
     expect((await reopened.repository.createConfirmedCase(validCase(sid()))).case.id).toBe("VC-3003");
     reopened.connection.close();
+  });
+
+  it("schema version 2 refuses deleting or changing a confirmed case", async () => {
+    const store = await openTempStore();
+    await store.repository.createConfirmedCase(validCase(sid()));
+    expect(() => store.connection.prepare("DELETE FROM cases WHERE case_number = ?").run(3001)).toThrow(/cases: append-only/);
+    expect(() => store.connection.prepare("UPDATE cases SET area = 'Elsewhere' WHERE case_number = ?").run(3001)).toThrow(/cases: append-only/);
+    expect(value(store.connection, "SELECT area FROM cases")).toBe("Abeokuta");
+    store.connection.close();
   });
 
   it("duplicates and rejected input consume no case number across restarts", async () => {
@@ -338,24 +352,25 @@ describe("persistence across restarts", () => {
 });
 
 describe("startup checks and migrations", () => {
-  const v2: Migration = {
-    version: 2,
+  // A hypothetical future migration, to test the migration machinery itself.
+  const v3: Migration = {
+    version: 3,
     name: "test: add a table",
-    sql: "CREATE TABLE test_extra (id INTEGER PRIMARY KEY) STRICT; PRAGMA user_version = 2;",
+    sql: "CREATE TABLE test_extra (id INTEGER PRIMARY KEY) STRICT; PRAGMA user_version = 3;",
   };
-  const v2Broken: Migration = {
-    version: 2,
+  const v3Broken: Migration = {
+    version: 3,
     name: "test: fails halfway",
-    sql: "CREATE TABLE test_extra (id INTEGER PRIMARY KEY) STRICT; INSERT INTO no_such_table VALUES (1); PRAGMA user_version = 2;",
+    sql: "CREATE TABLE test_extra (id INTEGER PRIMARY KEY) STRICT; INSERT INTO no_such_table VALUES (1); PRAGMA user_version = 3;",
   };
 
   it("creates a fresh database with no backup, and reopening applies nothing", async () => {
     const location = tempLocation();
     const fresh = await openStore(location);
-    expect(fresh.result).toEqual({ status: "fresh", schemaVersion: 1, appliedMigrations: [1], backup: null });
+    expect(fresh.result).toEqual({ status: "fresh", schemaVersion: 2, appliedMigrations: [1, 2], backup: null });
     fresh.connection.close();
     const again = await openStore(location);
-    expect(again.result).toEqual({ status: "managed", schemaVersion: 1, appliedMigrations: [], backup: null });
+    expect(again.result).toEqual({ status: "managed", schemaVersion: 2, appliedMigrations: [], backup: null });
     again.connection.close();
     expect(fs.existsSync(location.backupDirectory)).toBe(false);
   });
@@ -363,26 +378,26 @@ describe("startup checks and migrations", () => {
   it("backs up an existing database before migrating it, then migrates in one transaction", async () => {
     const location = tempLocation();
     const s1 = sid();
-    const v1 = await openStore(location);
-    await v1.repository.createConfirmedCase(validCase(s1));
-    v1.connection.close();
+    const v2 = await openStore(location);
+    await v2.repository.createConfirmedCase(validCase(s1));
+    v2.connection.close();
 
     const now = () => new Date("2026-12-02T09:30:00.123Z");
-    const migrated = await openStore(location, { migrations: [...MIGRATIONS, v2], now });
-    expect(migrated.result.appliedMigrations).toEqual([2]);
+    const migrated = await openStore(location, { migrations: [...MIGRATIONS, v3], now });
+    expect(migrated.result.appliedMigrations).toEqual([3]);
     expect(migrated.result.backup?.fileName).toBe("voxcase-20261202T093000123Z.db");
-    expect(value(migrated.connection, "PRAGMA user_version")).toBe(2);
+    expect(value(migrated.connection, "PRAGMA user_version")).toBe(3);
     expect((await migrated.repository.getCaseByCallSid(s1))?.id).toBe("VC-3001");
     migrated.connection.close();
 
     const backupFile = path.join(location.backupDirectory, "voxcase-20261202T093000123Z.db");
     const backup = rawConnection(backupFile, true);
-    expect(value(backup, "PRAGMA user_version")).toBe(1);
+    expect(value(backup, "PRAGMA user_version")).toBe(2);
     expect(value(backup, "PRAGMA integrity_check")).toBe("ok");
     expect(value(backup, "SELECT call_sid FROM cases")).toBe(s1);
     backup.close();
 
-    // The current code only knows schema version 1, so it refuses the newer file and leaves it unchanged.
+    // The current code only knows schema version 2, so it refuses the newer file and leaves it unchanged.
     const hash = sha256(location.databasePath);
     expect(await startupProblem(openStore(location))).toBe("newer_schema");
     expect(sha256(location.databasePath)).toBe(hash);
@@ -390,13 +405,13 @@ describe("startup checks and migrations", () => {
 
   it("a failing migration is rolled back completely; the backup made first is kept", async () => {
     const location = tempLocation();
-    const v1 = await openStore(location);
-    await v1.repository.createConfirmedCase(validCase(sid()));
-    v1.connection.close();
+    const v2 = await openStore(location);
+    await v2.repository.createConfirmedCase(validCase(sid()));
+    v2.connection.close();
 
-    expect(await startupProblem(openStore(location, { migrations: [...MIGRATIONS, v2Broken] }))).toBe("migration_failed");
+    expect(await startupProblem(openStore(location, { migrations: [...MIGRATIONS, v3Broken] }))).toBe("migration_failed");
     const check = rawConnection(location.databasePath, true);
-    expect(value(check, "PRAGMA user_version")).toBe(1);
+    expect(value(check, "PRAGMA user_version")).toBe(2);
     expect(value(check, "SELECT count(*) FROM sqlite_schema WHERE name = 'test_extra'")).toBe(0);
     expect(value(check, "SELECT count(*) FROM cases")).toBe(1);
     check.close();

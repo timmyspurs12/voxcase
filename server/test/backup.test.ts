@@ -51,7 +51,7 @@ describe("db:backup", () => {
     const { install, location, created } = await seededInstall();
     const before = sha256(location.databasePath);
     const result = await runBackup({ env: {}, layout: install, now: NOW });
-    expect(result).toMatchObject({ fileName: "voxcase-20261202T093000123Z.db", schemaVersion: 1 });
+    expect(result).toMatchObject({ fileName: "voxcase-20261202T093000123Z.db", schemaVersion: 2 });
     expect(result.pages).toBeGreaterThan(0);
     expect(fs.readdirSync(install.backupDirectory)).toEqual(["voxcase-20261202T093000123Z.db"]);
 
@@ -59,7 +59,7 @@ describe("db:backup", () => {
     expect(fs.statSync(file).size).toBe(result.bytes);
     expect(value(file, "PRAGMA integrity_check")).toBe("ok");
     expect(value(file, "PRAGMA application_id")).toBe(VOXCASE_APPLICATION_ID);
-    expect(value(file, "PRAGMA user_version")).toBe(1);
+    expect(value(file, "PRAGMA user_version")).toBe(2);
     expect(value(file, "PRAGMA journal_mode")).toBe("delete");
     expect(value(file, "SELECT count(*) FROM cases")).toBe(created.length);
     // Reading the backup read-only leaves no side files behind.

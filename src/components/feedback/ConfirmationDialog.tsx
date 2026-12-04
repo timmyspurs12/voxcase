@@ -7,6 +7,8 @@ interface ConfirmationDialogProps {
   body: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
+  /** Disable the confirm button (for example while a required field is empty or a request is in flight). */
+  confirmDisabled?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -17,6 +19,7 @@ export function ConfirmationDialog({
   body,
   confirmLabel,
   cancelLabel = "Cancel",
+  confirmDisabled = false,
   onConfirm,
   onCancel,
 }: ConfirmationDialogProps) {
@@ -46,7 +49,9 @@ export function ConfirmationDialog({
       <h2 id="dialog-title">{title}</h2>
       <div className="dialog-body">{body}</div>
       <div className="dialog-actions">
-        <Button onClick={onConfirm}>{confirmLabel}</Button>
+        <Button onClick={onConfirm} disabled={confirmDisabled}>
+          {confirmLabel}
+        </Button>
         {cancelLabel !== confirmLabel ? (
           <Button variant="alt" onClick={onCancel}>
             {cancelLabel}

@@ -11,9 +11,17 @@
  * CASE_RECORD_FIELDS_NOT_COLLECTED. The caller's confirmed state goes in
  * `state`; the regulatory jurisdiction stays "Not yet determined" because
  * nobody has determined it.
+ *
+ * Phone case review (status changes) sets only `status`, `updated`,
+ * `nextAction` and adds history entries to `activity`. It never changes what
+ * the caller confirmed, the evidence (always "mentioned, not received"), the
+ * verified facts (always none) or the regulatory route (never determined).
+ * Server bookkeeping (revision, statement version) is not put on the
+ * CaseRecord; GET /api/cases sends it separately.
  */
-import type { CaseRecord, TimelineEvent, EvidenceItem } from "../../../src/types/case.js";
+import type { CaseRecord, TimelineEvent, EvidenceItem, ActivityEntry, CaseStatus } from "../../../src/types/case.js";
 import type { StoredCase } from "../storage/types.js";
+import { NO_REVIEW, type CaseEvent, type CaseReviewState } from "../review/transitions.js";
 
 /** Required CaseRecord fields a phone intake cannot honestly fill. */
 export const CASE_RECORD_FIELDS_NOT_COLLECTED = ["customerInitials", "customerId", "priority"] as const;
@@ -47,9 +55,43 @@ function requiredValue(stored: StoredCase, key: "category" | "area" | "state" | 
   return field.value;
 }
 
-export function toPhoneCaseProjection(stored: StoredCase): PhoneCaseProjection {
+/** Next action shown for each phone case status. */
+export const PHONE_NEXT_ACTIONS: Readonly<Record<CaseStatus, string>> = Object.freeze({
+  Active: "Review phone intake",
+  Awaiting: "Wait for the caller to get in touch",
+  Ready: "Caller to review the draft and decide whether to send it",
+  Documented: "No further action recorded",
+});
+
+/** The history line for one status change. Never contains caller content or a case reference typed by an officer. */
+export function eventTitle(event: CaseEvent, earlier: readonly CaseEvent[]): string {
+  switch (event.reason) {
+    case "draft_reviewed":
+      return `Draft statement reviewed (statement version ${event.statementVersion ?? "unknown"})`;
+    case "caller_input_needed":
+      return "Marked as waiting for the caller";
+    case "caller_got_in_touch":
+      return "Caller got in touch; returned for officer review";
+    case "returned_for_review":
+      return "Returned for officer review";
+    case "caller_reported_sending": {
+      const reviewed = [...earlier].reverse().find((e) => e.reason === "draft_reviewed");
+      return `Caller reports sending the draft (reviewed against statement version ${reviewed?.statementVersion ?? "unknown"})`;
+    }
+    case "reopened":
+      return "Reopened to correct a record made in error";
+  }
+}
+
+export function toPhoneCaseProjection(stored: StoredCase, review: CaseReviewState = NO_REVIEW): PhoneCaseProjection {
   const f = stored.fields;
   const created = lagosDate(stored.confirmedAt);
+  const lastEvent = review.events.at(-1);
+  const history: ActivityEntry[] = review.events.map((event, index) => ({
+    title: eventTitle(event, review.events.slice(0, index)),
+    caseId: stored.id,
+    at: lagosIso(event.recordedAt),
+  }));
 
   const timeline: TimelineEvent[] = [
     { date: created, title: "Phone intake confirmed by caller", provenance: "recorded" },
@@ -81,10 +123,10 @@ export function toPhoneCaseProjection(stored: StoredCase): PhoneCaseProjection {
     jurisdiction: JURISDICTION_NOT_DETERMINED,
     // The caller's own naming of the distribution company; not verified.
     ...(f.discoAsReported ? { discoAsReported: f.discoAsReported.value } : {}),
-    status: "Active",
+    status: review.status,
     created,
-    updated: created,
-    nextAction: "Review phone intake",
+    updated: lastEvent ? lagosDate(lastEvent.recordedAt) : created,
+    nextAction: PHONE_NEXT_ACTIONS[review.status],
     reportedSummary: requiredValue(stored, "description"),
     confirmedFacts: [...stored.confirmedLines],
     verifiedFacts: [],
@@ -95,6 +137,6 @@ export function toPhoneCaseProjection(stored: StoredCase): PhoneCaseProjection {
       "Determine the regulatory route before preparing any submission.",
     ],
     regulatoryRoute: REGULATORY_ROUTE_NOT_DETERMINED,
-    activity: [{ title: "Phone intake confirmed by caller", caseId: stored.id, at: lagosIso(stored.confirmedAt) }],
+    activity: [{ title: "Phone intake confirmed by caller", caseId: stored.id, at: lagosIso(stored.confirmedAt) }, ...history],
   };
 }

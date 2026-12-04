@@ -70,11 +70,120 @@ PRAGMA application_id = 1450145859;
 PRAGMA user_version = 1;
 `;
 
+/**
+ * Schema version 2: phone case review.
+ *
+ * case_events is an append-only log of status changes. It is STRICT and
+ * WITHOUT ROWID, so it has no implicit rowid at all: nothing can order events
+ * by a rowid, and a rowid cannot be supplied in an INSERT. Ordering comes only
+ * from the explicit event_id, a global sequence 1, 2, 3, ... enforced here.
+ *
+ * Seven triggers. Each enforces one rule on its own; none depends on the
+ * order in which SQLite fires triggers (which is not documented).
+ * - case_events_revision_sequence: per case, revision is the previous
+ *   revision + 1 and from_status is the previous to_status ('Active' first).
+ * - case_events_event_id_sequence: event_id is exactly max(event_id) + 1, so a
+ *   lower, duplicate, zero, negative or gapped identifier is refused.
+ * - case_events_statement_version_monotonic: a versioned event must come after
+ *   every existing event (by event_id) and must not carry a lower statement
+ *   version than any recorded one, so an older release cannot downgrade it.
+ * - case_events_no_update, case_events_no_delete, cases_no_update,
+ *   cases_no_delete: append-only. With PRAGMA recursive_triggers = ON (set and
+ *   verified on every connection, database.ts) the delete triggers also fire
+ *   for the implicit deletes of INSERT OR REPLACE.
+ *
+ * The transition CHECK lists the seven permitted changes written out (CHECK
+ * constraints cannot use subqueries); a test compares it with
+ * review/transitions.ts.
+ */
+const MIGRATION_2_SQL = `
+CREATE TABLE case_events (
+  event_id          INTEGER NOT NULL UNIQUE CHECK (event_id >= 1),
+  case_number       INTEGER NOT NULL REFERENCES cases (case_number),
+  revision          INTEGER NOT NULL CHECK (revision >= 1),
+  from_status       TEXT    NOT NULL CHECK (from_status IN ('Active', 'Awaiting', 'Ready', 'Documented')),
+  to_status         TEXT    NOT NULL CHECK (to_status IN ('Active', 'Awaiting', 'Ready', 'Documented')),
+  reason            TEXT    NOT NULL
+                    CHECK (reason IN ('draft_reviewed', 'caller_input_needed', 'caller_got_in_touch',
+                                      'returned_for_review', 'caller_reported_sending', 'reopened')),
+  statement_version INTEGER CHECK (statement_version IS NULL OR statement_version >= 1),
+  authority         TEXT    NOT NULL CHECK (authority = 'case_review_token'),
+  recorded_at       TEXT    NOT NULL
+                    CHECK (recorded_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9].[0-9][0-9][0-9]Z'),
+  PRIMARY KEY (case_number, revision),
+  CHECK (revision > 1 OR from_status = 'Active'),
+  CHECK ((from_status = 'Active' AND to_status = 'Ready' AND reason = 'draft_reviewed')
+      OR (from_status = 'Active' AND to_status = 'Awaiting' AND reason = 'caller_input_needed')
+      OR (from_status = 'Ready' AND to_status = 'Awaiting' AND reason = 'caller_input_needed')
+      OR (from_status = 'Awaiting' AND to_status = 'Active' AND reason = 'caller_got_in_touch')
+      OR (from_status = 'Ready' AND to_status = 'Active' AND reason = 'returned_for_review')
+      OR (from_status = 'Ready' AND to_status = 'Documented' AND reason = 'caller_reported_sending')
+      OR (from_status = 'Documented' AND to_status = 'Active' AND reason = 'reopened')),
+  CHECK ((reason = 'draft_reviewed') = (statement_version IS NOT NULL))
+) STRICT, WITHOUT ROWID;
+
+CREATE TRIGGER case_events_revision_sequence BEFORE INSERT ON case_events
+WHEN NEW.revision IS NOT (SELECT coalesce(max(revision), 0) + 1 FROM case_events WHERE case_number = NEW.case_number)
+  OR NEW.from_status IS NOT coalesce(
+       (SELECT to_status FROM case_events WHERE case_number = NEW.case_number ORDER BY revision DESC LIMIT 1), 'Active')
+BEGIN
+  SELECT RAISE(ABORT, 'case_events: revision or status out of sequence');
+END;
+
+CREATE TRIGGER case_events_event_id_sequence BEFORE INSERT ON case_events
+WHEN NEW.event_id IS NOT (SELECT coalesce(max(event_id), 0) + 1 FROM case_events)
+BEGIN
+  SELECT RAISE(ABORT, 'case_events: event_id out of sequence');
+END;
+
+CREATE TRIGGER case_events_statement_version_monotonic BEFORE INSERT ON case_events
+WHEN NEW.statement_version IS NOT NULL
+ AND (EXISTS (SELECT 1 FROM case_events WHERE event_id >= NEW.event_id)
+      OR EXISTS (SELECT 1 FROM case_events WHERE statement_version > NEW.statement_version))
+BEGIN
+  SELECT RAISE(ABORT, 'case_events: statement version not monotonic');
+END;
+
+CREATE TRIGGER case_events_no_update BEFORE UPDATE ON case_events
+BEGIN
+  SELECT RAISE(ABORT, 'case_events: append-only');
+END;
+
+CREATE TRIGGER case_events_no_delete BEFORE DELETE ON case_events
+BEGIN
+  SELECT RAISE(ABORT, 'case_events: append-only');
+END;
+
+CREATE TRIGGER cases_no_update BEFORE UPDATE ON cases
+BEGIN
+  SELECT RAISE(ABORT, 'cases: append-only');
+END;
+
+CREATE TRIGGER cases_no_delete BEFORE DELETE ON cases
+BEGIN
+  SELECT RAISE(ABORT, 'cases: append-only');
+END;
+
+PRAGMA user_version = 2;
+`;
+
 export const MIGRATIONS: readonly Migration[] = Object.freeze([
   { version: 1, name: "Confirmed cases and call outcomes", sql: MIGRATION_1_SQL },
+  { version: 2, name: "Phone case review events", sql: MIGRATION_2_SQL },
 ]);
 
-export const LATEST_SCHEMA_VERSION = 1;
+export const LATEST_SCHEMA_VERSION = 2;
+
+/** The seven triggers schema version 2 must have, by name. */
+export const EXPECTED_TRIGGERS: readonly string[] = Object.freeze([
+  "case_events_event_id_sequence",
+  "case_events_no_delete",
+  "case_events_no_update",
+  "case_events_revision_sequence",
+  "case_events_statement_version_monotonic",
+  "cases_no_delete",
+  "cases_no_update",
+]);
 
 /** Columns each table must have after all migrations, in order. */
 export const EXPECTED_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
@@ -101,6 +210,17 @@ export const EXPECTED_COLUMNS: Readonly<Record<string, readonly string[]>> = Obj
     "case_number",
     "failure_reason",
     "ended_at",
+  ],
+  case_events: [
+    "event_id",
+    "case_number",
+    "revision",
+    "from_status",
+    "to_status",
+    "reason",
+    "statement_version",
+    "authority",
+    "recorded_at",
   ],
 });
 
@@ -161,6 +281,7 @@ export function verifyConnectionSettings(connection: SqliteConnection): void {
     s.foreignKeys &&
     !s.trustedSchema &&
     s.secureDelete &&
+    s.recursiveTriggers &&
     s.busyTimeoutMs > 0 &&
     s.lockingMode === "exclusive" &&
     s.extensionLoadingDisabled;

@@ -1,11 +1,12 @@
 import { STATUS_LABELS, type CaseStatus } from "../../types/case";
 
-export function CaseStatusBadge({ status }: { status: CaseStatus }) {
+/** The one status badge. `label` replaces the demonstration label (phone cases use their own wording; see useStatusLabel). */
+export function CaseStatusBadge({ status, label }: { status: CaseStatus; label?: string }) {
   const cls = `status status-${status.toLowerCase()}`;
   return (
     <span className={cls}>
       <i aria-hidden="true" />
-      {STATUS_LABELS[status]}
+      {label ?? STATUS_LABELS[status]}
     </span>
   );
 }

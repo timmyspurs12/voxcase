@@ -108,6 +108,19 @@ describe("connecting with a dashboard token", () => {
     expect(document.body.textContent).not.toMatch(/\bundefined\b|\bnull\b|NaN/);
   });
 
+  it("states where phone cases are stored: SQLite on the server, surviving a restart, with manual same-disk backups and no off-machine copy", async () => {
+    const { router } = await renderConnected();
+    for (const path of ["/settings", "/cases", "/"]) {
+      await go(router, path);
+      const status = (await within(main()).findByText(/1 phone intake case loaded/, undefined, { timeout: 3000 })).closest("p")!;
+      const text = status.textContent ?? "";
+      expect(text, path).toContain("Stored in the VoxCase server's SQLite database, so they survive an ordinary restart of the server.");
+      expect(text, path).toContain("Backups are manual and kept on the same disk; there is no off-machine copy or disaster recovery.");
+      // The old, false wording is gone, and nothing implies replication or cloud backup.
+      expect(text, path).not.toMatch(/memory|lost when|replicat|cloud|off-site backup|automatic/i);
+    }
+  });
+
   it("search never matches the word \"undefined\" and finds the distribution company as reported", async () => {
     const { router, user } = await renderConnected();
     await go(router, "/cases");
@@ -187,18 +200,21 @@ describe("connecting with a dashboard token", () => {
   });
 });
 
-describe("phone cases are read-only", () => {
-  it("disables status and evidence controls and explains why", async () => {
+describe("phone cases: only the status can change, and only on the server", () => {
+  it("offers no editing of evidence or caller data and explains the limits; status changes need the review token", async () => {
     const { router } = await renderConnected();
     await go(router, "/cases/VC-3001");
     const page = main();
-    expect(within(page).getByText(/This phone intake case is read-only\. Status changes and evidence updates are not available yet because changes to phone cases are not saved\./)).toBeTruthy();
-    const markReady = within(page).getByRole("button", { name: "Mark ready for review" }) as HTMLButtonElement;
-    expect(markReady.disabled).toBe(true);
-    expect(markReady.getAttribute("aria-describedby")).toBe("phone-read-only");
+    expect(within(page).getByText(/Only the status of a phone intake case can be changed here, and only on the VoxCase server\./)).toBeTruthy();
+    expect(within(page).queryByRole("button", { name: "Mark ready for review" })).toBeNull();
     const checkbox = within(page).getByRole("checkbox") as HTMLInputElement;
     expect(checkbox.disabled).toBe(true);
     expect(within(page).queryByRole("link", { name: "Preview letter" })).toBeNull();
+    // An older server (no review metadata): status buttons exist but are disabled, with the reason.
+    const record = within(page).getByRole("button", { name: "Record draft reviewed" }) as HTMLButtonElement;
+    expect(record.disabled).toBe(true);
+    expect(record.getAttribute("aria-describedby")).toBe("phone-status-blocked");
+    expect(within(page).getByText(/This VoxCase server does not support phone case status changes/)).toBeTruthy();
   });
 
   it("the case list menu offers no status change for phone cases but still does for demo cases", async () => {
@@ -206,7 +222,7 @@ describe("phone cases are read-only", () => {
     await go(router, "/cases");
     await user.click(within(main()).getByRole("button", { name: "Actions for VC-3001" }));
     const phoneMenu = within(main()).getByRole("menu", { name: "Actions for VC-3001" });
-    const disabled = within(phoneMenu).getByRole("menuitem", { name: /Mark ready: not available for phone cases/ }) as HTMLButtonElement;
+    const disabled = within(phoneMenu).getByRole("menuitem", { name: /Status changes: open the case to record one/ }) as HTMLButtonElement;
     expect(disabled.disabled).toBe(true);
     expect(within(phoneMenu).queryByRole("menuitem", { name: "Mark ready for review" })).toBeNull();
 
@@ -302,7 +318,7 @@ describe("errors keep the demonstration visible", () => {
     expect(within(main()).getByText(/^Showing 11 of 11 cases \(1 phone intake, 10 demonstration\)/)).toBeTruthy();
     await go(router, "/cases/VC-2041");
     // Still the demonstration case: it has customer details and is not read-only.
-    expect(within(main()).queryByText(/This phone intake case is read-only/)).toBeNull();
+    expect(within(main()).queryByText(/Only the status of a phone intake case can be changed here/)).toBeNull();
     const customer = within(main()).getByText("Customer", { selector: "dt" }).nextElementSibling!.textContent;
     expect(customer).not.toBe("Not collected");
   });

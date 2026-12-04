@@ -12,18 +12,41 @@
  *
  * Methods are async to match the interfaces; the work inside is synchronous,
  * so two concurrent calls cannot interleave inside a transaction.
+ *
+ * Phone case review (schema version 2): a status change is decided and
+ * inserted in one BEGIN IMMEDIATE transaction. The new event's event_id is
+ * computed by SQLite inside that INSERT (max(event_id) + 1), never by a
+ * counter in memory, so it stays correct across restarts and restored
+ * backups. The database refuses anything out of sequence (migrations.ts).
+ * The review statements are prepared on first use, so a connection at schema
+ * version 1 (tests only) can still be used for cases and outcomes.
  */
 import { FIELD_KEYS, type FieldKey } from "../../intake/fields.js";
 import type {
   CallOutcome,
   CallOutcomeRepository,
   CaseRepository,
+  CaseReviewRepository,
   ConfirmedField,
   CreateCaseResult,
+  DashboardSnapshot,
   NewConfirmedCase,
   RecordOutcomeResult,
   StoredCase,
 } from "../types.js";
+import {
+  decideStatusChange,
+  EVENT_AUTHORITY,
+  PHONE_STATUSES,
+  REASONS,
+  reviewStateFrom,
+  type CaseEvent,
+  type CaseReviewState,
+  type PhoneStatus,
+  type Reason,
+  type StatusChangeInput,
+  type StatusChangeResult,
+} from "../../review/transitions.js";
 import {
   assertOutcomeMatchesCase,
   caseReference,
@@ -31,6 +54,7 @@ import {
   parseCaseReference,
   validateCallOutcome,
   validateNewConfirmedCase,
+  validateStatusChangeInput,
 } from "../validation.js";
 import type { PreparedStatement, SqliteConnection, SqlParameter, SqlRow } from "./database.js";
 
@@ -118,6 +142,32 @@ function rowToOutcome(row: SqlRow): CallOutcome {
   });
 }
 
+const EVENT_COLUMNS = "case_number, revision, from_status, to_status, reason, statement_version, recorded_at";
+
+function oneOf<T extends string>(row: SqlRow, column: string, allowed: readonly T[]): T {
+  const value = text(row, column);
+  if (!(allowed as readonly string[]).includes(value)) throw new StoredDataError(`Stored column ${column} has an unknown value.`);
+  return value as T;
+}
+
+function rowToEvent(row: SqlRow): CaseEvent {
+  return {
+    revision: integer(row, "revision"),
+    fromStatus: oneOf<PhoneStatus>(row, "from_status", PHONE_STATUSES),
+    toStatus: oneOf<PhoneStatus>(row, "to_status", PHONE_STATUSES),
+    reason: oneOf<Reason>(row, "reason", REASONS),
+    statementVersion: row.statement_version === null ? null : integer(row, "statement_version"),
+    recordedAt: text(row, "recorded_at"),
+  };
+}
+
+interface ReviewStatements {
+  readonly allEvents: PreparedStatement;
+  readonly eventsForCase: PreparedStatement;
+  readonly maxStatementVersion: PreparedStatement;
+  readonly insertEvent: PreparedStatement;
+}
+
 interface Statements {
   readonly caseByCallSid: PreparedStatement;
   readonly caseByNumber: PreparedStatement;
@@ -127,9 +177,10 @@ interface Statements {
   readonly insertOutcome: PreparedStatement;
 }
 
-export class SqliteRepository implements CaseRepository, CallOutcomeRepository {
+export class SqliteRepository implements CaseRepository, CallOutcomeRepository, CaseReviewRepository {
   private readonly connection: SqliteConnection;
   private readonly statements: Statements;
+  private reviewStatements: ReviewStatements | null = null;
 
   /** `connection` must already be migrated (see openStore in store.ts). */
   constructor(connection: SqliteConnection) {
@@ -233,5 +284,63 @@ export class SqliteRepository implements CaseRepository, CallOutcomeRepository {
     if (!isValidCallSid(callSid)) return undefined;
     const row = this.statements.outcomeByCallSid.get(callSid);
     return row ? rowToOutcome(row) : undefined;
+  }
+
+  private review(): ReviewStatements {
+    this.reviewStatements ??= {
+      allEvents: this.connection.prepare(`SELECT ${EVENT_COLUMNS} FROM case_events ORDER BY event_id`),
+      eventsForCase: this.connection.prepare(`SELECT ${EVENT_COLUMNS} FROM case_events WHERE case_number = ? ORDER BY event_id`),
+      maxStatementVersion: this.connection.prepare("SELECT max(statement_version) AS v FROM case_events"),
+      insertEvent: this.connection.prepare(
+        "INSERT INTO case_events (event_id, case_number, revision, from_status, to_status, reason, statement_version, authority, recorded_at) " +
+          "VALUES ((SELECT coalesce(max(event_id), 0) + 1 FROM case_events), ?, ?, ?, ?, ?, ?, ?, ?) RETURNING event_id, revision",
+      ),
+    };
+    return this.reviewStatements;
+  }
+
+  private maxStatementVersion(): number | null {
+    const row = this.review().maxStatementVersion.get();
+    return row === undefined || row.v === null ? null : integer(row, "v");
+  }
+
+  /** Cases, review states and the highest recorded statement version, read in one synchronous pass. */
+  async dashboardSnapshot(): Promise<DashboardSnapshot> {
+    const cases = this.statements.listCases.all().map(rowToCase);
+    const byCase = new Map<number, CaseEvent[]>();
+    for (const row of this.review().allEvents.all()) {
+      const caseNumber = integer(row, "case_number");
+      const list = byCase.get(caseNumber) ?? [];
+      list.push(rowToEvent(row));
+      byCase.set(caseNumber, list);
+    }
+    const review = new Map<string, CaseReviewState>();
+    for (const c of cases) review.set(c.id, reviewStateFrom(byCase.get(parseCaseReference(c.id) ?? -1) ?? []));
+    return { cases, review, maxStatementVersion: this.maxStatementVersion() };
+  }
+
+  async recordStatusChange(input: StatusChangeInput): Promise<StatusChangeResult> {
+    const valid = validateStatusChangeInput(input);
+    return this.connection.immediate((): StatusChangeResult => {
+      // Every check runs inside this write transaction, in the documented order.
+      const caseNumber = parseCaseReference(valid.caseId);
+      const exists = caseNumber !== undefined && this.statements.caseByNumber.get(caseNumber) !== undefined;
+      const current = exists ? reviewStateFrom(this.review().eventsForCase.all(caseNumber).map(rowToEvent)) : undefined;
+      const decision = decideStatusChange({ maxStatementVersion: this.maxStatementVersion(), current }, valid);
+      if (!decision.ok) return decision;
+      const { event } = decision;
+      const inserted = this.review().insertEvent.get(
+        caseNumber ?? null,
+        event.revision,
+        event.fromStatus,
+        event.toStatus,
+        event.reason,
+        event.statementVersion,
+        EVENT_AUTHORITY,
+        event.recordedAt,
+      );
+      if (!inserted || integer(inserted, "revision") !== event.revision) throw new StoredDataError("The new event was not returned.");
+      return { ok: true, caseId: valid.caseId, revision: event.revision, status: event.toStatus, recordedAt: event.recordedAt };
+    });
   }
 }

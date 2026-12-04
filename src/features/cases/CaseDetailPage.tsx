@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { PageHeader } from "../../components/layout/PageHeader";
 import { Button, ButtonLink } from "../../components/buttons/Button";
 import { CaseStatusBadge } from "../../components/data-display/CaseStatusBadge";
+import { useStatusLabel } from "../../hooks/useStatusLabel";
 import { EvidenceChecklist } from "../../components/data-display/EvidenceChecklist";
 import { evidenceCounts } from "../../selectors/evidence";
 import { SourceReferenceCard } from "../../components/data-display/SourceReferenceCard";
@@ -10,6 +11,7 @@ import { ProvenanceTag } from "../../components/data-display/ProvenanceTag";
 import { ActivityTimeline, CaseTimeline } from "../../components/timeline/Timeline";
 import { ConfirmationDialog } from "../../components/feedback/ConfirmationDialog";
 import { ErrorState, WarningState } from "../../components/feedback/ErrorState";
+import { SavedNotReloadedNotice } from "../../components/feedback/PhoneIntakeStatus";
 import { LoadingState } from "../../components/feedback/LoadingState";
 import { useCases } from "../../store/CaseStore";
 import { useToast } from "../../hooks/useToast";
@@ -22,12 +24,13 @@ import {
   isPhoneCase,
   NOT_COLLECTED,
   ORIGIN_LABELS,
+  PHONE_CASE_LIMITS_NOTE,
   PHONE_ERROR_TITLES,
-  PHONE_READ_ONLY_NOTE,
   placeLabel,
   PRIORITY_NOT_SET,
 } from "../../selectors/origin";
 import { CaseSection, CaseSubsection } from "./CaseSection";
+import { PhoneStatusPanel } from "./PhoneStatusPanel";
 
 export function CaseDetailPage() {
   const { id = "" } = useParams();
@@ -35,10 +38,31 @@ export function CaseDetailPage() {
   const { show } = useToast();
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [source, setSource] = useState<SourceReference | null>(null);
+  const statusLabel = useStatusLabel();
 
   const caseRecord = getCase(id);
 
   if (!caseRecord) {
+    // The server saved a change to this case but the reload failed: the case
+    // is not shown, but it is not "not found" and the change did not fail.
+    if (phone.savedNotReloaded?.caseId === id) {
+      return (
+        <>
+          <PageHeader
+            title="Case not shown"
+            subtitle={
+              phone.savedNotReloaded.reload === "pending"
+                ? `Loading the latest state of ${id} from the VoxCase server.`
+                : `The latest state of ${id} could not be loaded from the VoxCase server.`
+            }
+            breadcrumb={[{ label: "Cases", to: "/cases" }, { label: id, mono: true }]}
+          />
+          <SavedNotReloadedNotice />
+          {phone.status === "loading" ? <LoadingState rows={2} /> : null}
+          {phone.status === "error" && phone.error ? <ErrorState title={PHONE_ERROR_TITLES[phone.error]}>Phone intake cases are not loaded.</ErrorState> : null}
+        </>
+      );
+    }
     if (phone.status === "loading") {
       return (
         <>
@@ -70,6 +94,8 @@ export function CaseDetailPage() {
           ) : null}
           <Link to="/cases">Return to the case list</Link>
         </ErrorState>
+        {/* A change saved for another case is still unresolved: say so, with a way to reload. */}
+        <SavedNotReloadedNotice />
       </>
     );
   }
@@ -95,7 +121,7 @@ export function CaseDetailPage() {
     <>
       <PageHeader
         title={caseRecord.category}
-        titleAside={<CaseStatusBadge status={caseRecord.status} />}
+        titleAside={<CaseStatusBadge status={caseRecord.status} label={statusLabel(caseRecord)} />}
         subtitle={
           <>
             {phoneCase ? `${ORIGIN_LABELS.phone} · ` : null}
@@ -109,9 +135,6 @@ export function CaseDetailPage() {
               <ButtonLink to={`/documents?case=${caseRecord.id}`} variant="alt">
                 Prepare complaint statement
               </ButtonLink>
-              <Button disabled aria-describedby="phone-read-only">
-                Mark ready for review
-              </Button>
             </>
           ) : (
             <>
@@ -124,11 +147,17 @@ export function CaseDetailPage() {
         }
       />
       {phoneCase ? (
-        <WarningState>
-          <span id="phone-read-only">{PHONE_READ_ONLY_NOTE}</span> The regulatory route has not been determined, so the
-          complaint statement is a draft with no recipient: it uses only what the caller confirmed, is not submitted
-          and must be reviewed by the customer.
-        </WarningState>
+        <>
+          <WarningState>
+            <span id="phone-case-limits">{PHONE_CASE_LIMITS_NOTE}</span> The regulatory route has not been determined,
+            so the complaint statement is a draft with no recipient: it uses only what the caller confirmed, is not
+            submitted and must be reviewed by the customer.
+          </WarningState>
+          {/* Keyed by case: moving to another case (including Back/Forward under an
+              open dialog) starts a fresh panel, so a dialog chosen for one case can
+              never confirm a change on another. */}
+          <PhoneStatusPanel key={caseRecord.id} caseRecord={caseRecord} />
+        </>
       ) : null}
 
       <div className="case-sections">

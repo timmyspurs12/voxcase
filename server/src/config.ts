@@ -1,7 +1,8 @@
 /**
  * Server configuration loaded from environment variables.
  *
- * Every value is required except HOST, PORT, LOG_LEVEL and DASHBOARD_TOKEN.
+ * Every value is required except HOST, PORT, LOG_LEVEL, DASHBOARD_TOKEN and
+ * CASE_REVIEW_TOKEN.
  * There is no option to skip Twilio signature validation: the SDK validates
  * every webhook and WebSocket handshake with TWILIO_AUTH_TOKEN, and this server
  * adds no bypass.
@@ -10,7 +11,16 @@
  * is unset the API is not registered at all. When it is set it must be at least
  * DASHBOARD_TOKEN_MIN_LENGTH printable, non-space ASCII characters; a shorter or
  * malformed value is a configuration error rather than a silently weak token.
+ *
+ * CASE_REVIEW_TOKEN enables phone case status changes
+ * (POST /api/cases/:id/status). It follows the same rules as DASHBOARD_TOKEN,
+ * and also: it requires DASHBOARD_TOKEN (status changes are made from the
+ * dashboard, which reads with the dashboard token), and it must differ from
+ * DASHBOARD_TOKEN, so the read-only token can never make changes. The tokens
+ * are compared by SHA-256 digest in constant time. Error messages name the
+ * variable only, never a value.
  */
+import { createHash, timingSafeEqual } from "node:crypto";
 
 export interface TwilioSettings {
   accountSid: string;
@@ -29,10 +39,25 @@ export interface ServerConfig {
   logLevel: string;
   /** Bearer token for the dashboard API, or null when the API is disabled. */
   dashboardToken: string | null;
+  /** Bearer token for phone case status changes, or null when they are disabled. Never equal to dashboardToken. */
+  caseReviewToken: string | null;
 }
 
 export const DASHBOARD_TOKEN_MIN_LENGTH = 32;
-const DASHBOARD_TOKEN_PATTERN = /^[\x21-\x7E]+$/;
+export const CASE_REVIEW_TOKEN_MIN_LENGTH = 32;
+const TOKEN_PATTERN = /^[\x21-\x7E]+$/;
+
+/** Problem with a bearer token's format, or null. Names the variable only. */
+function tokenProblem(name: string, value: string, minLength: number): string | null {
+  if (value.length < minLength) return `${name} must be at least ${minLength} characters`;
+  if (!TOKEN_PATTERN.test(value)) return `${name} must contain only printable ASCII characters without spaces`;
+  return null;
+}
+
+function sameToken(a: string, b: string): boolean {
+  const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();
+  return timingSafeEqual(digest(a), digest(b));
+}
 
 const REQUIRED = [
   "TWILIO_ACCOUNT_SID",
@@ -78,11 +103,18 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   }
 
   const dashboardToken = read("DASHBOARD_TOKEN");
-  if (dashboardToken !== "") {
-    if (dashboardToken.length < DASHBOARD_TOKEN_MIN_LENGTH) {
-      problems.push(`DASHBOARD_TOKEN must be at least ${DASHBOARD_TOKEN_MIN_LENGTH} characters`);
-    } else if (!DASHBOARD_TOKEN_PATTERN.test(dashboardToken)) {
-      problems.push("DASHBOARD_TOKEN must contain only printable ASCII characters without spaces");
+  const dashboardProblem = dashboardToken === "" ? null : tokenProblem("DASHBOARD_TOKEN", dashboardToken, DASHBOARD_TOKEN_MIN_LENGTH);
+  if (dashboardProblem) problems.push(dashboardProblem);
+
+  const caseReviewToken = read("CASE_REVIEW_TOKEN");
+  if (caseReviewToken !== "") {
+    const reviewProblem = tokenProblem("CASE_REVIEW_TOKEN", caseReviewToken, CASE_REVIEW_TOKEN_MIN_LENGTH);
+    if (reviewProblem) {
+      problems.push(reviewProblem);
+    } else if (dashboardToken === "") {
+      problems.push("CASE_REVIEW_TOKEN requires DASHBOARD_TOKEN to be set");
+    } else if (dashboardProblem === null && sameToken(caseReviewToken, dashboardToken)) {
+      problems.push("CASE_REVIEW_TOKEN must differ from DASHBOARD_TOKEN");
     }
   }
 
@@ -101,5 +133,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     port,
     logLevel,
     dashboardToken: dashboardToken === "" ? null : dashboardToken,
+    caseReviewToken: caseReviewToken === "" ? null : caseReviewToken,
   };
 }

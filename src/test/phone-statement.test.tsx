@@ -309,14 +309,15 @@ describe("Documents page with phone intake cases", () => {
 });
 
 describe("Case Detail for a phone intake case", () => {
-  it("11. links to the statement for the same case and keeps editing disabled and the route warning", async () => {
+  it("11. links to the statement for the same case, keeps editing disabled, and keeps the route warning", async () => {
     const { user, router } = await renderConnected({ cases: [fullJson(), minimalJson()] }, "/cases/VC-3002");
     const page = main();
     const link = within(page).getByRole("link", { name: "Prepare complaint statement" });
     expect(link.getAttribute("href")).toBe("/documents?case=VC-3002");
-    expect((within(page).getByRole("button", { name: "Mark ready for review" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(page).queryByRole("button", { name: "Mark ready for review" })).toBeNull();
+    expect((within(page).getByRole("button", { name: "Record draft reviewed" }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(page).getByText(/The regulatory route has not been determined/)).toBeTruthy();
-    expect(within(page).getByText(/This phone intake case is read-only/)).toBeTruthy();
+    expect(within(page).getByText(/Only the status of a phone intake case can be changed here/)).toBeTruthy();
     expect(within(page).queryByRole("link", { name: "Preview letter" })).toBeNull();
 
     await user.click(link);

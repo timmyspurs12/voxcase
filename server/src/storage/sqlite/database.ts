@@ -33,6 +33,8 @@ export interface ConnectionSettings {
   readonly foreignKeys: boolean;
   readonly trustedSchema: boolean;
   readonly secureDelete: boolean;
+  /** Needed so INSERT OR REPLACE's implicit deletes fire the append-only triggers. */
+  readonly recursiveTriggers: boolean;
   readonly busyTimeoutMs: number;
   readonly lockingMode: string;
   readonly extensionLoadingDisabled: boolean;
@@ -132,6 +134,9 @@ export class SqliteConnection {
       database.exec("PRAGMA foreign_keys = ON");
       database.exec("PRAGMA trusted_schema = OFF");
       database.exec("PRAGMA secure_delete = ON");
+      // Without this, the implicit delete of INSERT OR REPLACE would skip the
+      // append-only DELETE triggers (schema version 2). Set on every connection.
+      database.exec("PRAGMA recursive_triggers = ON");
     } catch (error) {
       database.close();
       throw error;
@@ -226,6 +231,7 @@ export class SqliteConnection {
       foreignKeys: Number(value("PRAGMA foreign_keys")) === 1,
       trustedSchema: Number(value("PRAGMA trusted_schema")) === 1,
       secureDelete: Number(value("PRAGMA secure_delete")) === 1,
+      recursiveTriggers: Number(value("PRAGMA recursive_triggers")) === 1,
       busyTimeoutMs: Number(value("PRAGMA busy_timeout")),
       lockingMode: String(value("PRAGMA locking_mode")),
       extensionLoadingDisabled: this.extensionLoadingDisabled(),

@@ -19,7 +19,7 @@ import type { ServerConfig } from "../src/config.js";
 import { createAppLogger } from "../src/logger.js";
 import { FakeConversationEngine } from "../src/engine/fake.js";
 import { InMemoryRepository } from "../src/storage/memory.js";
-import type { CallOutcomeRepository, CaseRepository } from "../src/storage/types.js";
+import type { CallOutcomeRepository, CaseRepository, CaseReviewRepository } from "../src/storage/types.js";
 import type { ConversationEngine } from "../src/engine/types.js";
 
 export const FAKE = {
@@ -45,6 +45,7 @@ export const TEST_CONFIG: ServerConfig = {
   port: 0,
   logLevel: "trace",
   dashboardToken: null,
+  caseReviewToken: null,
 };
 
 /** Twilio's request-signing algorithm, implemented independently for tests. */
@@ -74,7 +75,7 @@ export function createLogCapture(): LogCapture {
 
 export interface TestApp {
   app: VoxcaseApp;
-  repo: CaseRepository & CallOutcomeRepository;
+  repo: CaseRepository & CallOutcomeRepository & CaseReviewRepository;
   engine: ConversationEngine;
   logs: LogCapture;
   port: number;
@@ -93,8 +94,14 @@ export async function startTestApp(
     engineTimeoutMs?: number;
     now?: () => Date;
     dashboardToken?: string | null;
+    /** CASE_REVIEW_TOKEN; enables POST /api/cases/:id/status (needs dashboardToken). */
+    reviewToken?: string | null;
+    /** The statement version the server supports (default PHONE_STATEMENT_VERSION). */
+    supportedStatementVersion?: number;
+    /** Called after the app is created and before it starts listening (e.g. to add test-only hooks). */
+    beforeStart?: (app: VoxcaseApp) => void;
     /** Defaults to a new InMemoryRepository. */
-    repo?: CaseRepository & CallOutcomeRepository;
+    repo?: CaseRepository & CallOutcomeRepository & CaseReviewRepository;
   } = {},
 ): Promise<TestApp> {
   const logs = createLogCapture();
@@ -102,14 +109,16 @@ export async function startTestApp(
   const repo = options.repo ?? new InMemoryRepository();
   const engine = options.engine ?? new FakeConversationEngine();
   const app = await createVoxcaseApp({
-    config: { ...TEST_CONFIG, dashboardToken: options.dashboardToken ?? null },
+    config: { ...TEST_CONFIG, dashboardToken: options.dashboardToken ?? null, caseReviewToken: options.reviewToken ?? null },
     logger,
     engine,
     cases: repo,
     outcomes: repo,
     now: options.now ?? (() => new Date("2026-12-02T09:30:00Z")),
     ...(options.engineTimeoutMs !== undefined ? { engineTimeoutMs: options.engineTimeoutMs } : {}),
+    ...(options.supportedStatementVersion !== undefined ? { supportedStatementVersion: options.supportedStatementVersion } : {}),
   });
+  options.beforeStart?.(app);
   await app.start();
   return { app, repo, engine, logs, port: app.port(), close: () => app.stop() };
 }

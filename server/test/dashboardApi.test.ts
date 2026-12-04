@@ -139,7 +139,9 @@ describe("dashboard API with a configured token", () => {
     expect(response.headers["access-control-allow-origin"]).toBeUndefined();
 
     const body = JSON.parse(response.body) as { cases: Array<Record<string, unknown>> };
-    expect(Object.keys(body)).toEqual(["cases"]);
+    expect(Object.keys(body)).toEqual(["cases", "review", "statementVersion", "statusChanges"]);
+    // Without CASE_REVIEW_TOKEN, status changes are not available; review metadata is still reported.
+    expect(body).toMatchObject({ review: { "VC-3001": { revision: 0, reviewedStatementVersion: null } }, statementVersion: 1, statusChanges: "not_configured" });
     expect(body.cases).toHaveLength(1);
     const c = body.cases[0] ?? {};
     expect(Object.keys(c).sort()).toEqual(
@@ -182,7 +184,7 @@ describe("dashboard API with a configured token", () => {
   it("returns an empty list when no case exists", async () => {
     const response = await get(t, CASES_API_PATH, { authorization: `Bearer ${TOKEN}` });
     expect(response.statusCode).toBe(200);
-    expect(JSON.parse(response.body)).toEqual({ cases: [] });
+    expect(JSON.parse(response.body)).toEqual({ cases: [], review: {}, statementVersion: 1, statusChanges: "not_configured" });
   });
 
   it("the Bearer scheme is case-insensitive", async () => {

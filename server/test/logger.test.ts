@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createAppLogger, sanitizeLogValue, scrubMessage, REDACTED } from "../src/logger.js";
+import { createAppLogger, sanitizeLogValue, scrubMessage, REDACTED, loggablePath } from "../src/logger.js";
 import { createLogCapture } from "./helpers.js";
 
 describe("log sanitising", () => {
@@ -45,5 +45,16 @@ describe("log sanitising", () => {
     expect(text).not.toContain("my private words");
     expect(text).not.toContain("2348031234567");
     expect(logs.lines).toHaveLength(3);
+  });
+});
+
+describe("dashboard API paths in logs", () => {
+  it("keep a well-formed case reference and redact anything else in its place", () => {
+    expect(loggablePath("/api/cases")).toBe("/api/cases");
+    expect(loggablePath("/api/cases/VC-3001/status")).toBe("/api/cases/VC-3001/status");
+    for (const segment of ["CA0123456789abcdef0123456789abcdef", "vc-3001", "VC-0001", "%2B2348012345678", "VC-3001x", "VC%2D3001", ""]) {
+      expect(loggablePath(`/api/cases/${segment}/status`), segment).toBe("/api/cases/[redacted]/status");
+    }
+    expect(loggablePath("/health")).toBe("/health");
   });
 });

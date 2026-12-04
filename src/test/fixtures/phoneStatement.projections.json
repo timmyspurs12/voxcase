@@ -1,0 +1,834 @@
+{
+  "none": {
+    "id": "VC-3001",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”."
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      }
+    ],
+    "evidence": [],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3001",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "discoAsReported": {
+    "id": "VC-3002",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "discoAsReported": "Eko",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "Distribution company, as you named it: Eko",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”."
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      }
+    ],
+    "evidence": [],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3002",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "relevantDates": {
+    "id": "VC-3003",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Dates you mentioned: Since 3 November"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Dates mentioned by caller",
+        "note": "Since 3 November",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3003",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "discoAsReported+relevantDates": {
+    "id": "VC-3004",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "discoAsReported": "Eko",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "Distribution company, as you named it: Eko",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Dates you mentioned: Since 3 November"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Dates mentioned by caller",
+        "note": "Since 3 November",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3004",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "previousComplaint": {
+    "id": "VC-3005",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Previous complaint: Called the customer line twice"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Previous complaint mentioned by caller",
+        "note": "Called the customer line twice",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3005",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "discoAsReported+previousComplaint": {
+    "id": "VC-3006",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "discoAsReported": "Eko",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "Distribution company, as you named it: Eko",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Previous complaint: Called the customer line twice"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Previous complaint mentioned by caller",
+        "note": "Called the customer line twice",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3006",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "relevantDates+previousComplaint": {
+    "id": "VC-3007",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Dates you mentioned: Since 3 November",
+      "Previous complaint: Called the customer line twice"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Dates mentioned by caller",
+        "note": "Since 3 November",
+        "provenance": "confirmed"
+      },
+      {
+        "date": null,
+        "title": "Previous complaint mentioned by caller",
+        "note": "Called the customer line twice",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3007",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "discoAsReported+relevantDates+previousComplaint": {
+    "id": "VC-3008",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "discoAsReported": "Eko",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "Distribution company, as you named it: Eko",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Dates you mentioned: Since 3 November",
+      "Previous complaint: Called the customer line twice"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Dates mentioned by caller",
+        "note": "Since 3 November",
+        "provenance": "confirmed"
+      },
+      {
+        "date": null,
+        "title": "Previous complaint mentioned by caller",
+        "note": "Called the customer line twice",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3008",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "evidence": {
+    "id": "VC-3009",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Evidence you mentioned: Photos of the bill"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "label": "Photos of the bill",
+        "status": "missing",
+        "hint": "Mentioned on the call; not yet received"
+      }
+    ],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3009",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "discoAsReported+evidence": {
+    "id": "VC-3010",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "discoAsReported": "Eko",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "Distribution company, as you named it: Eko",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Evidence you mentioned: Photos of the bill"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "label": "Photos of the bill",
+        "status": "missing",
+        "hint": "Mentioned on the call; not yet received"
+      }
+    ],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3010",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "relevantDates+evidence": {
+    "id": "VC-3011",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Dates you mentioned: Since 3 November",
+      "Evidence you mentioned: Photos of the bill"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Dates mentioned by caller",
+        "note": "Since 3 November",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "label": "Photos of the bill",
+        "status": "missing",
+        "hint": "Mentioned on the call; not yet received"
+      }
+    ],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3011",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "discoAsReported+relevantDates+evidence": {
+    "id": "VC-3012",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "discoAsReported": "Eko",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "Distribution company, as you named it: Eko",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Dates you mentioned: Since 3 November",
+      "Evidence you mentioned: Photos of the bill"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Dates mentioned by caller",
+        "note": "Since 3 November",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "label": "Photos of the bill",
+        "status": "missing",
+        "hint": "Mentioned on the call; not yet received"
+      }
+    ],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3012",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "previousComplaint+evidence": {
+    "id": "VC-3013",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Previous complaint: Called the customer line twice",
+      "Evidence you mentioned: Photos of the bill"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Previous complaint mentioned by caller",
+        "note": "Called the customer line twice",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "label": "Photos of the bill",
+        "status": "missing",
+        "hint": "Mentioned on the call; not yet received"
+      }
+    ],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3013",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "discoAsReported+previousComplaint+evidence": {
+    "id": "VC-3014",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "discoAsReported": "Eko",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "Distribution company, as you named it: Eko",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Previous complaint: Called the customer line twice",
+      "Evidence you mentioned: Photos of the bill"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Previous complaint mentioned by caller",
+        "note": "Called the customer line twice",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "label": "Photos of the bill",
+        "status": "missing",
+        "hint": "Mentioned on the call; not yet received"
+      }
+    ],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3014",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "relevantDates+previousComplaint+evidence": {
+    "id": "VC-3015",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Dates you mentioned: Since 3 November",
+      "Previous complaint: Called the customer line twice",
+      "Evidence you mentioned: Photos of the bill"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Dates mentioned by caller",
+        "note": "Since 3 November",
+        "provenance": "confirmed"
+      },
+      {
+        "date": null,
+        "title": "Previous complaint mentioned by caller",
+        "note": "Called the customer line twice",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "label": "Photos of the bill",
+        "status": "missing",
+        "hint": "Mentioned on the call; not yet received"
+      }
+    ],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3015",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  },
+  "discoAsReported+relevantDates+previousComplaint+evidence": {
+    "id": "VC-3016",
+    "origin": "phone",
+    "category": "Disputed bill",
+    "location": "Lekki Phase 1",
+    "state": "Lagos",
+    "jurisdiction": "Not yet determined",
+    "discoAsReported": "Eko",
+    "status": "Active",
+    "created": "2026-12-02",
+    "updated": "2026-12-02",
+    "nextAction": "Review phone intake",
+    "reportedSummary": "My November bill is twice the usual amount; the meter reads “estimated”.",
+    "confirmedFacts": [
+      "Type of problem: Disputed bill",
+      "State: Lagos",
+      "Area: Lekki Phase 1",
+      "Distribution company, as you named it: Eko",
+      "What happened: My November bill is twice the usual amount; the meter reads “estimated”.",
+      "Dates you mentioned: Since 3 November",
+      "Previous complaint: Called the customer line twice",
+      "Evidence you mentioned: Photos of the bill"
+    ],
+    "verifiedFacts": [],
+    "timeline": [
+      {
+        "date": "2026-12-02",
+        "title": "Phone intake confirmed by caller",
+        "provenance": "recorded"
+      },
+      {
+        "date": null,
+        "title": "Dates mentioned by caller",
+        "note": "Since 3 November",
+        "provenance": "confirmed"
+      },
+      {
+        "date": null,
+        "title": "Previous complaint mentioned by caller",
+        "note": "Called the customer line twice",
+        "provenance": "confirmed"
+      }
+    ],
+    "evidence": [
+      {
+        "id": "e1",
+        "label": "Photos of the bill",
+        "status": "missing",
+        "hint": "Mentioned on the call; not yet received"
+      }
+    ],
+    "recommendedActions": [
+      "Review the confirmed phone intake.",
+      "Determine the regulatory route before preparing any submission."
+    ],
+    "regulatoryRoute": "Not yet determined.",
+    "activity": [
+      {
+        "title": "Phone intake confirmed by caller",
+        "caseId": "VC-3016",
+        "at": "2026-12-02T10:30:00+01:00"
+      }
+    ]
+  }
+}

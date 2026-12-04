@@ -22,6 +22,7 @@ import { INTAKE_STATES, isTerminal, type FailureReason, type IntakeState, type T
 import { buildReadback } from "../intake/readback.js";
 import type { Draft, DraftField } from "../intake/draft.js";
 import type { CallOutcome, ConfirmedField, NewConfirmedCase, StoredCase } from "./types.js";
+import { parseStatusChangeBody, type StatusChangeInput } from "../review/transitions.js";
 
 /** Longest accepted Call SID. Twilio Call SIDs are 34 characters. */
 export const MAX_CALL_SID_LENGTH = 64;
@@ -250,4 +251,28 @@ export function assertOutcomeMatchesCase(outcome: CallOutcome, caseForCall: Stor
   if (!caseForCall || caseForCall.id !== outcome.caseId || caseForCall.callSid !== outcome.callSid) {
     throw new StorageValidationError("A Confirmed outcome must refer to the case created for the same call.");
   }
+}
+
+/**
+ * Check a status change before any repository looks at it: a canonical
+ * server timestamp, a positive supported version, and a request that passes
+ * the same validation as the HTTP body (review/transitions.ts). The route
+ * already validated it; this keeps the repositories safe on their own.
+ */
+export function validateStatusChangeInput(input: unknown): StatusChangeInput {
+  if (typeof input !== "object" || input === null) throw new StorageValidationError("Status change is not an object.");
+  const { caseId, request, supportedStatementVersion, recordedAt } = input as Record<string, unknown>;
+  if (typeof caseId !== "string") throw new StorageValidationError("Status change has no case reference.");
+  if (!isCanonicalUtcTimestamp(recordedAt)) throw new StorageValidationError("Status change has an invalid timestamp.");
+  if (typeof supportedStatementVersion !== "number" || !Number.isSafeInteger(supportedStatementVersion) || supportedStatementVersion < 1) {
+    throw new StorageValidationError("Status change has an invalid supported statement version.");
+  }
+  if (typeof request !== "object" || request === null) throw new StorageValidationError("Status change has no request.");
+  const r = request as Record<string, unknown>;
+  const body: Record<string, unknown> = { expectedRevision: r.expectedRevision, toStatus: r.toStatus, reason: r.reason };
+  if (r.statementVersion !== null && r.statementVersion !== undefined) body.statementVersion = r.statementVersion;
+  if (r.callerReference !== null && r.callerReference !== undefined) body.callerReference = r.callerReference;
+  const parsed = parseStatusChangeBody(body);
+  if (!parsed) throw new StorageValidationError("Status change request is not valid.");
+  return { caseId, request: parsed, supportedStatementVersion, recordedAt };
 }
