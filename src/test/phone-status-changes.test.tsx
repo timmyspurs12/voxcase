@@ -539,7 +539,7 @@ describe("recording a status change", () => {
     expect(screen.queryByText("Saved on the server, but the cases could not be reloaded.")).toBeNull();
   });
 
-  it("an earlier saved change still reloading is never taken for a new request's answer", async () => {
+  it("an earlier saved change still reloading is never taken for a new request's answer: no new request can start until a reload completes", async () => {
     const PENDING = "Saved on the server. Reloading the cases…";
     let release2: (response: Response) => void = () => undefined;
     let count = 0;
@@ -555,25 +555,178 @@ describe("recording a status change", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(within(main()).getByText(PENDING)).toBeTruthy();
 
-    // A second change on the same (not yet reloaded) case: in flight, it is
-    // "Saving…", never "Saved", and the earlier change's notice is not shown as its answer.
-    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    // While the earlier change is unresolved, no new request can be started on
+    // this case (the data shown is the stale, pre-change state).
+    const button = within(main()).getByRole("button", { name: "Mark waiting for caller" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute("aria-describedby")).toBe("phone-status-blocked");
+    expect(document.getElementById("phone-status-blocked")!.textContent).toMatch(/^Status changes are paused until the latest case state has been reloaded/);
+    await user.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts(calls)).toHaveLength(1);
+
+    // Once a reload completes, a new request can start, and while it is in
+    // flight it is "Saving…", never "Saved", with no earlier notice taken for it.
+    await act(async () => state.held[1].release(true));
+    await waitFor(() => expect(within(main()).queryByText(PENDING)).toBeNull());
+    await user.click(within(main()).getByRole("button", { name: "Caller got in touch" }));
     const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Mark waiting" }));
+    await user.type(within(dialog).getByLabelText("Case reference given by the caller"), "VC-3001");
+    await user.click(within(dialog).getByRole("button", { name: "Record contact" }));
     await waitFor(() => expect(posts(calls)).toHaveLength(2));
     expect(within(dialog).getByRole("button", { name: "Saving…" })).toBeTruthy();
     expect(within(dialog).queryByRole("button", { name: "Saved" })).toBeNull();
     expect(within(dialog).queryByText(PENDING)).toBeNull();
 
-    // The server refuses it (the case moved on); the reload then completes.
+    // The server refuses it; the reload then completes and the refusal is reported for this request only.
     await act(async () => release2(jsonResponse({ error: "revision_conflict" }, 409)));
     await waitFor(() => expect(state.held).toHaveLength(3));
     await act(async () => state.held[2].release(true));
     expect((await within(screen.getByRole("dialog")).findByRole("alert")).textContent).toMatch(/^Not saved\. The case changed since it was loaded\./);
-    // The first change is shown as loaded now, and was never reported as failed.
-    expect(within(main()).queryByText(PENDING)).toBeNull();
     expect(screen.queryByText("Saved on the server, but the cases could not be reloaded.")).toBeNull();
     expect(state.cases["VC-3001"]).toMatchObject({ status: "Awaiting", revision: 1 });
+  });
+
+  it("across cases: while a saved change on case A awaits its reload, case B's status changes are paused; a completed reload restores them", async () => {
+    const PENDING = "Saved on the server. Reloading the cases…";
+    const { user, router, state, calls } = await setup({
+      cases: {
+        "VC-3001": { status: "Active", revision: 0, reviewed: null },
+        "VC-3002": { status: "Active", revision: 0, reviewed: null },
+      },
+    });
+    // 1-3. Save a change on case A; hold its follow-up GET.
+    await go(router, "/cases/VC-3001");
+    state.holdGets = true;
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+    await waitFor(() => expect(state.held).toHaveLength(1));
+    expect(state.cases["VC-3001"]).toMatchObject({ status: "Awaiting", revision: 1 });
+
+    // 4-5. Case B, while the GET is still pending: every action is disabled and explained.
+    await go(router, "/cases/VC-3002");
+    // Case A's dialog does not follow to case B.
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const panelB = () => within(main()).getByRole("heading", { name: "Phone case status" }).closest("section")!;
+    const actionsB = () => within(panelB()).getAllByRole("button") as HTMLButtonElement[];
+    expect(actionsB().length).toBeGreaterThan(0);
+    for (const b of actionsB()) {
+      expect(b.disabled, b.textContent!).toBe(true);
+      expect(b.getAttribute("aria-describedby")).toBe("phone-status-blocked");
+    }
+    expect(within(panelB()).getByText(
+      "Status changes are paused until the latest case state has been reloaded from the VoxCase server. The change already saved for VC-3001 does not need to be recorded again.",
+    )).toBeTruthy();
+    for (const b of actionsB()) await user.click(b);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts(calls)).toHaveLength(1);
+
+    // 6. The GET completes: the latest state is loaded, the notice clears, and changes are available again.
+    await act(async () => state.held[0].release(true));
+    await waitFor(() => expect(actionsB().every((b) => !b.disabled)).toBe(true));
+    expect(document.getElementById("phone-status-blocked")).toBeNull();
+    expect(screen.queryByText(PENDING)).toBeNull();
+    await go(router, "/cases/VC-3001");
+    expect(within(main()).getAllByText("Waiting for caller").length).toBeGreaterThan(0);
+    expect(within(main()).queryByText(PENDING)).toBeNull();
+    state.holdGets = false;
+    await go(router, "/cases/VC-3002");
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+    await screen.findByText(/Saved on the server: VC-3002/);
+    expect(posts(calls)).toHaveLength(2);
+    expect(state.cases["VC-3002"]).toMatchObject({ status: "Awaiting", revision: 1 });
+  });
+
+  it("across cases: a failed reload after a saved change keeps status changes paused; a later successful retry restores them", async () => {
+    const FAILED = "Saved on the server, but the cases could not be reloaded.";
+    const { user, router, state, calls } = await setup({
+      cases: {
+        "VC-3001": { status: "Active", revision: 0, reviewed: null },
+        "VC-3002": { status: "Active", revision: 0, reviewed: null },
+      },
+    });
+    await go(router, "/cases/VC-3001");
+    state.holdGets = true;
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+    await waitFor(() => expect(state.held).toHaveLength(1));
+    await act(async () => state.held[0].release(false));
+    await within(main()).findByText(FAILED);
+
+    // Case B: nothing can be changed (no stale case or actions are shown), and the saved change is explained with a way to reload.
+    await go(router, "/cases/VC-3002");
+    expect(within(main()).queryByRole("heading", { name: "Phone case status" })).toBeNull();
+    expect(within(main()).queryByRole("button", { name: "Mark waiting for caller" })).toBeNull();
+    expect(within(main()).getByText(FAILED)).toBeTruthy();
+    expect(within(main()).getByText(/The status change for VC-3001 was recorded on the VoxCase server/)).toBeTruthy();
+    expect(posts(calls)).toHaveLength(1);
+
+    // A failed retry keeps it paused and still reports the change as saved.
+    await user.click(within(main()).getByRole("button", { name: "Reload cases" }));
+    await waitFor(() => expect(state.held).toHaveLength(2));
+    expect(within(main()).queryByRole("button", { name: "Mark waiting for caller" })).toBeNull();
+    await act(async () => state.held[1].release(false));
+    await within(main()).findByText(FAILED);
+    expect(within(main()).queryByRole("button", { name: "Mark waiting for caller" })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Not saved|could not be saved|failed to save/i);
+
+    // A successful retry restores status changes.
+    await user.click(within(main()).getByRole("button", { name: "Reload cases" }));
+    await waitFor(() => expect(state.held).toHaveLength(3));
+    await act(async () => state.held[2].release(true));
+    await within(main()).findByRole("button", { name: "Mark waiting for caller" });
+    expect(within(main()).queryByText(FAILED)).toBeNull();
+    // No longer paused. A failed GET also forgets the review token (an existing
+    // rule), so the remaining step is entering it again.
+    expect(document.getElementById("phone-status-blocked")!.textContent).toMatch(/^To record a change, enter the case review token in/);
+    expect(document.getElementById("phone-status-blocked")!.textContent).not.toMatch(/paused/);
+    await go(router, "/settings");
+    await enterReviewToken(user);
+    await go(router, "/cases/VC-3002");
+    const button = within(main()).getByRole("button", { name: "Mark waiting for caller" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    expect(document.getElementById("phone-status-blocked")).toBeNull();
+    state.holdGets = false;
+    await user.click(button);
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Mark waiting" }));
+    await screen.findByText(/Saved on the server: VC-3002/);
+    expect(posts(calls)).toHaveLength(2);
+  });
+
+  it("a dialog opened on one case never confirms a change on another after Back/Forward navigation", async () => {
+    const { user, router, state, calls } = await setup({
+      cases: {
+        "VC-3001": { status: "Active", revision: 0, reviewed: null },
+        "VC-3002": { status: "Active", revision: 0, reviewed: null },
+      },
+    });
+    await go(router, "/cases/VC-3001");
+    await user.click(within(main()).getByRole("button", { name: "Mark waiting for caller" }));
+    expect(screen.getByRole("dialog")).toBeTruthy();
+    // The route changes under the open dialog (as browser Back/Forward can).
+    await go(router, "/cases/VC-3002");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(posts(calls)).toHaveLength(0);
+    expect(state.cases["VC-3002"]).toMatchObject({ status: "Active", revision: 0 });
+    expect((within(main()).getByRole("button", { name: "Mark waiting for caller" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("status changes are also paused while the cases are reloading for any other reason", async () => {
+    const { user, router, state, calls } = await setup();
+    await go(router, "/cases");
+    state.holdGets = true;
+    await user.click(within(main()).getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(state.held).toHaveLength(1));
+    await go(router, "/cases/VC-3001");
+    const button = within(main()).getByRole("button", { name: "Mark waiting for caller" }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(document.getElementById("phone-status-blocked")!.textContent).toBe(
+      "Status changes are paused until the latest case state has been reloaded from the VoxCase server.",
+    );
+    await act(async () => state.held[0].release(true));
+    await waitFor(() => expect(button.disabled).toBe(false));
+    expect(posts(calls)).toHaveLength(0);
   });
 
   it("a dashboard behind the server version disables every change and explains reloading", async () => {

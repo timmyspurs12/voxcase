@@ -19,6 +19,7 @@ import {
   SAVED_RELOAD_PENDING,
   STATUS_CHANGE_ERROR_MESSAGES,
   statusChangeBlocker,
+  statusChangesPausedNote,
   type PhoneStatusAction,
 } from "../../selectors/phoneStatus";
 
@@ -51,7 +52,11 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
 
   const review = phoneReview.review[caseRecord.id];
   const blocker = statusChangeBlocker(phoneReview);
-  const canChange = blocker === null && phone.reviewTokenHeld && review !== undefined;
+  // Paused in this whole tab while the cases are loading or a saved change
+  // awaits a completed reload: the case data shown may be stale, and only one
+  // unresolved saved change is ever tracked.
+  const paused = statusChangesPausedNote(phone);
+  const canChange = blocker === null && paused === null && phone.reviewTokenHeld && review !== undefined;
   const actions = phoneStatusActions(caseRecord, phoneReview);
   const label = phoneStatusLabel(caseRecord, phoneReview);
   const ready = caseRecord.status === "Ready" ? readyReviewState(phoneReview, caseRecord.id) : null;
@@ -74,7 +79,7 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
   }
 
   async function confirm() {
-    if (!action || !review || saving) return;
+    if (!action || !review || saving || !canChange) return;
     if (action.needsCallerReference && reference.trim() === "") return;
     const body: StatusChangeBody = {
       expectedRevision: review.revision,
@@ -126,6 +131,10 @@ export function PhoneStatusPanel({ caseRecord }: { caseRecord: CaseRecord }) {
       {blocker ? (
         <p className="muted small" id="phone-status-blocked">
           {blocker}
+        </p>
+      ) : paused ? (
+        <p className="muted small" id="phone-status-blocked">
+          {paused}
         </p>
       ) : !phone.reviewTokenHeld ? (
         <p className="muted small" id="phone-status-blocked">

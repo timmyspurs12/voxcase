@@ -94,6 +94,8 @@ export function CaseDetailPage() {
           ) : null}
           <Link to="/cases">Return to the case list</Link>
         </ErrorState>
+        {/* A change saved for another case is still unresolved: say so, with a way to reload. */}
+        <SavedNotReloadedNotice />
       </>
     );
   }
@@ -151,7 +153,10 @@ export function CaseDetailPage() {
             so the complaint statement is a draft with no recipient: it uses only what the caller confirmed, is not
             submitted and must be reviewed by the customer.
           </WarningState>
-          <PhoneStatusPanel caseRecord={caseRecord} />
+          {/* Keyed by case: moving to another case (including Back/Forward under an
+              open dialog) starts a fresh panel, so a dialog chosen for one case can
+              never confirm a change on another. */}
+          <PhoneStatusPanel key={caseRecord.id} caseRecord={caseRecord} />
         </>
       ) : null}
 

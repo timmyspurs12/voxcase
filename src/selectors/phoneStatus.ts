@@ -128,6 +128,21 @@ export const SAVED_NOT_RELOADED = "Saved on the server, but the cases could not 
  */
 export const SAVED_RELOAD_PENDING = "Saved on the server. Reloading the cases…";
 
+/**
+ * Why status changes are paused in this tab: while the cases are loading, or
+ * while a change the server saved has not been shown by a completed reload.
+ * Changes resume after the next successful reload. Null when not paused.
+ */
+export function statusChangesPausedNote(phone: { status: string; savedNotReloaded: { caseId: string } | null }): string | null {
+  if (phone.savedNotReloaded !== null) {
+    return `Status changes are paused until the latest case state has been reloaded from the VoxCase server. The change already saved for ${phone.savedNotReloaded.caseId} does not need to be recorded again.`;
+  }
+  if (phone.status !== "ready") {
+    return "Status changes are paused until the latest case state has been reloaded from the VoxCase server.";
+  }
+  return null;
+}
+
 export const CALLER_REFERENCE_WARNING = "A case reference does not authorise sharing the draft or case details.";
 export const CALLER_REFERENCE_NOTE =
   "Type the case reference the caller gives you. It is checked against this case by the server and then discarded; it is not stored and it does not identify or verify the caller.";
