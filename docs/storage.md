@@ -391,3 +391,17 @@ npm run db:backup     # builds, then backs up; stop the server first
   which also depends on the disk and operating system honouring flushes.
 - Real deployments need an always-on host with a persistent disk; free hosts
   with ephemeral file systems would lose the database.
+
+## Planned changes (Phase 2G design, not implemented)
+
+Nothing in this section is implemented. The server still uses schema version 2
+and the shared `DASHBOARD_TOKEN` exactly as described above.
+
+The proposed design for named staff accounts, sealed backups, restore
+reconciliation, activation and the external activation register is in
+[`docs/phase-2g-design-record.md`](phase-2g-design-record.md). It is a draft
+for review: recovery path B-1 is proposed and not approved, none of decisions
+D-1 to D-6 is approved (D-2 and D-3 have proposed answers; D-1, D-4, D-5 and D-6
+are unresolved), and the release that would activate any of it (PR 7) is blocked until
+the production acceptance gates in its section C3 pass. Its test results come
+from an isolated model, not from this server, and are not production evidence.
